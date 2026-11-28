@@ -63,8 +63,6 @@ flowchart LR
   B1 & B3 & B4 & D2 & D4 -.-> P
 ```
 
-Full design: [docs/02_architecture.md](docs/02_architecture.md)
-
 ## Evaluation (planned)
 
 Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark of about 150 questions with gold answers computed from a pinned data snapshot. It covers lookups, multi hop and temporal questions, computations, trap questions (missing, stale, false premise, out of scope) and French and Portuguese questions.
@@ -77,20 +75,7 @@ Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark of 
 | Briefs with a complete, replayable PROV record | 100% |
 | Forecast skill vs seasonal naive (MASE) and 80% interval coverage | MASE < 1, coverage 75 to 85% |
 
-Ablations isolate the contribution of the verifier, the planner and the graph. Analysts working in food security will rate sample briefs. Plan: [docs/04_evaluation.md](docs/04_evaluation.md)
-
-## Documentation
-
-| Document | Contents |
-|---|---|
-| [01 Charter](docs/01_charter.md) | Users, scope, non goals, success criteria |
-| [02 Architecture](docs/02_architecture.md) | Components, design decisions, tech stack |
-| [03 Data sources](docs/03_data_sources.md) | Source registry, access, licences, verification status |
-| [04 Evaluation](docs/04_evaluation.md) | Benchmark, metrics, baselines, ablations, red teaming |
-| [05 Responsible AI](docs/05_responsible_ai.md) | Data responsibility, risks, model and data cards |
-| [06 Results framework](docs/06_results_framework.md) | Theory of change and logframe for the tool itself |
-| [07 Roadmap](docs/07_roadmap.md) | Twelve week plan with exit criteria |
-| [08 Tech stack](docs/08_tech_stack.md) | Stack by layer, accounts and keys, secrets, budget, setup checklist |
+Ablations isolate the contribution of the verifier, the planner and the graph. Analysts working in food security will rate sample briefs.
 
 ## Repository layout
 

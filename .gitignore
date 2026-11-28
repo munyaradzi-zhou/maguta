@@ -8,3 +8,8 @@ snapshots/
 .pytest_cache/
 .mypy_cache/
 eval/reports/*.json
+
+# Local only: learning docs, build journal, assistant instructions
+docs/
+CLAUDE.md
+.claude/
