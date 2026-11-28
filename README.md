@@ -1,2 +1,116 @@
-# maguta
-Food security intelligence for Southern Africa that can be audited. An AI agent drafts country briefs from IPC, WFP, FAO and rainfall data, where every number comes from code, every claim is verified, and every answer replays from its W3C PROV record. Refuses when evidence is missing.
+# Maguta
+
+**Food security intelligence for Southern Africa that can be audited: every number traced, every claim checked, and a refusal when the evidence is not there.**
+
+> Status: in development (design complete, build started December 2026). Figures below marked *target* are design goals, not results. Results will replace them as each evaluation runs.
+
+*Maguta* is Shona for plenty: having enough food to be satisfied.
+
+---
+
+## The problem
+
+Food security analysts in country offices assemble briefs from scattered sources: market prices, IPC phase classifications, rainfall, crop production and situation reports. The work is slow, and generative AI could speed it up. But in a food security brief an invented number is not a cosmetic error. It can shift targeting, funding and response decisions.
+
+Maguta drafts briefs and answers analysts' questions under one rule: **a number may appear only if a deterministic computation produced it, and anyone can trace it back to the dataset version it came from.**
+
+## What makes it different
+
+| Principle | How Maguta enforces it |
+|---|---|
+| Numbers come from code, not from the model | The LLM never states a figure it did not receive from a typed tool. A claim ledger binds each figure in the answer to the tool output that produced it. |
+| Every claim is verified before release | A verifier checks numeric claims against tool outputs and textual claims against exact source spans. Unsupported claims are removed, or the answer is refused. |
+| Stale or missing data triggers refusal | Freshness gates on every source. "The latest IPC analysis for this district is older than the threshold" is a valid answer. |
+| Full lineage, replayable | Ingestion, computation and every agent step are recorded as W3C PROV with [yProv4AgenticAI](https://github.com/munyaradzi-zhou/yprov4agents-demonstrator). Any brief can be rebuilt from its provenance record. |
+| Forecasts carry honest uncertainty | Maize price forecasts are backtested against a seasonal naive baseline and published with calibrated conformal intervals. |
+| Built for low bandwidth settings | Each brief ships as an interactive page, a printable PDF and a text summary short enough for a messaging app. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    A1[HDX HAPI / WFP prices]
+    A2[IPC]
+    A3[Rainfall CHIRPS]
+    A4[FAOSTAT / GIEWS]
+    A5[ReliefWeb / FEWS NET reports]
+  end
+  subgraph Data
+    B1[Connectors + data contracts]
+    B2[(Versioned Parquet + DuckDB)]
+    B3[Deterministic analytics<br/>ALPS price alerts, rainfall anomalies]
+    B4[Forecasting<br/>conformal intervals]
+  end
+  subgraph Knowledge
+    C1[(Neo4j<br/>places, indicators, observations, datasets)]
+    C2[(Qdrant<br/>report passages, hybrid search)]
+  end
+  subgraph Agent
+    D1[Planner<br/>question to dependency DAG]
+    D2[MCP tool server]
+    D3[Composer]
+    D4[Claim verifier + freshness gate]
+  end
+  P[[W3C PROV<br/>yProv4AgenticAI]]
+  O[Briefs: web, PDF, SMS length<br/>EN / FR / PT]
+
+  A1 & A2 & A3 & A4 & A5 --> B1 --> B2 --> B3 --> C1
+  B2 --> B4 --> C1
+  A5 --> C2
+  D1 --> D2 --> D3 --> D4 --> O
+  D2 --- C1 & C2 & B3 & B4
+  B1 & B3 & B4 & D2 & D4 -.-> P
+```
+
+Full design: [docs/02_architecture.md](docs/02_architecture.md)
+
+## Evaluation (planned)
+
+Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark of about 150 questions with gold answers computed from a pinned data snapshot. It covers lookups, multi hop and temporal questions, computations, trap questions (missing, stale, false premise, out of scope) and French and Portuguese questions.
+
+| Metric | Target |
+|---|---|
+| Numeric claims supported by a tool output | ≥ 99% |
+| Correct refusal on trap questions | ≥ 90% |
+| Answer accuracy vs plain LLM and vector RAG baselines | significant gain (McNemar, p < 0.05) |
+| Briefs with a complete, replayable PROV record | 100% |
+| Forecast skill vs seasonal naive (MASE) and 80% interval coverage | MASE < 1, coverage 75 to 85% |
+
+Ablations isolate the contribution of the verifier, the planner and the graph. Analysts working in food security will rate sample briefs. Plan: [docs/04_evaluation.md](docs/04_evaluation.md)
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [01 Charter](docs/01_charter.md) | Users, scope, non goals, success criteria |
+| [02 Architecture](docs/02_architecture.md) | Components, design decisions, tech stack |
+| [03 Data sources](docs/03_data_sources.md) | Source registry, access, licences, verification status |
+| [04 Evaluation](docs/04_evaluation.md) | Benchmark, metrics, baselines, ablations, red teaming |
+| [05 Responsible AI](docs/05_responsible_ai.md) | Data responsibility, risks, model and data cards |
+| [06 Results framework](docs/06_results_framework.md) | Theory of change and logframe for the tool itself |
+| [07 Roadmap](docs/07_roadmap.md) | Twelve week plan with exit criteria |
+| [08 Tech stack](docs/08_tech_stack.md) | Stack by layer, accounts and keys, secrets, budget, setup checklist |
+
+## Repository layout
+
+```
+src/maguta/
+  ingest/       connectors, data contracts, snapshots
+  analytics/    deterministic indicators (ALPS, rainfall anomalies)
+  forecast/     price models, backtesting, conformal intervals
+  knowledge/    Neo4j graph and Qdrant passage index
+  provenance/   W3C PROV capture and replay
+  agent/        planner, LangGraph workflow, composer
+  tools/        MCP tool server
+  verify/       claim ledger, verifier, freshness gates
+  briefs/       templates and renderers (web, PDF, SMS)
+  api/          FastAPI service
+eval/           MagutaBench, harness, reports
+infra/          Docker, Bicep, CI
+tests/
+```
+
+## Author
+
+Munyaradzi Comfort Zhou · [portfolio](https://munyaradzi-zhou.github.io/portfolio) · [GitHub](https://github.com/munyaradzi-zhou)
