@@ -1,0 +1,35 @@
+"""Runtime settings, loaded from environment variables (prefix ``MAGUTA_``) or a local ``.env``."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All configuration in one validated object. Secrets never have defaults."""
+
+    model_config = SettingsConfigDict(env_prefix="MAGUTA_", env_file=".env", extra="ignore")
+
+    data_dir: Path = Path("data")
+    http_timeout_s: float = 60.0
+    http_user_agent: str | None = None
+    # Verify TLS against the operating system trust store instead of certifi. Needed behind
+    # corporate proxies or antivirus HTTPS inspection, whose root CA only the OS trusts.
+    use_system_trust_store: bool = False
+
+    hdx_base_url: str = "https://data.humdata.org"
+    worldbank_base_url: str = "https://api.worldbank.org/v2"
+
+    hapi_app_identifier: SecretStr | None = None
+    reliefweb_appname: str | None = None
+    ipc_api_key: SecretStr | None = None
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Process wide settings singleton."""
+    return Settings()

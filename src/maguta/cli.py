@@ -1,0 +1,57 @@
+"""Command line interface: ``maguta --help``."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+import typer
+
+from maguta.config import get_settings
+from maguta.core.snapshot import SnapshotStore
+from maguta.ingest.fetch import SourceNotFetchableError, fetch_hdx
+from maguta.ingest.hdx import HdxClient
+from maguta.ingest.http import build_client
+from maguta.ingest.sources import SOURCES, Access, get_source
+
+app = typer.Typer(
+    help="Maguta: food security intelligence that can be audited.", no_args_is_help=True
+)
+
+
+@app.command()
+def sources() -> None:
+    """List registered data sources and how they are accessed."""
+    for spec in SOURCES.values():
+        typer.echo(f"{spec.id:<18} {spec.access.value:<20} {spec.title}")
+
+
+@app.command()
+def fetch(
+    source_ids: Annotated[
+        list[str] | None, typer.Argument(help="Source ids; default: all HDX sources.")
+    ] = None,
+) -> None:
+    """Fetch sources into the content addressed snapshot store."""
+    settings = get_settings()
+    store = SnapshotStore(settings.data_dir / "snapshots")
+    ids = source_ids or [s.id for s in SOURCES.values() if s.access is Access.HDX]
+    failures = 0
+    with build_client(settings) as client:
+        hdx = HdxClient(client, settings.hdx_base_url)
+        for source_id in ids:
+            spec = get_source(source_id)
+            try:
+                manifest = fetch_hdx(spec, hdx, store)
+            except SourceNotFetchableError as exc:
+                failures += 1
+                typer.secho(f"skip  {source_id}: {exc}", fg=typer.colors.YELLOW, err=True)
+                continue
+            typer.echo(
+                f"ok    {source_id:<18} {manifest.snapshot_id}  {manifest.size_bytes:>10,} B"
+            )
+    if failures:
+        raise typer.Exit(code=1)
+
+
+if __name__ == "__main__":
+    app()

@@ -1,0 +1,121 @@
+"""Registry of data sources, as verified against live endpoints.
+
+Each entry records how to fetch the source and what was found when it was verified, so the
+registry doubles as documentation. Credentialled sources are listed but not yet fetchable.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Access(StrEnum):
+    """How a source is reached."""
+
+    HDX = "hdx"
+    CREDENTIAL_REQUIRED = "credential_required"
+
+
+class SourceSpec(BaseModel):
+    """Static description of one source."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    title: str
+    access: Access
+    hdx_dataset: str | None = None
+    hdx_resource: str | None = None
+    suffix: str = ".csv"
+    publisher: str
+    verified_on: date
+    notes: str = ""
+
+
+_VERIFIED = date(2026, 11, 28)
+
+SOURCES: dict[str, SourceSpec] = {
+    s.id: s
+    for s in (
+        SourceSpec(
+            id="wfp_prices_zwe",
+            title="WFP market food prices, Zimbabwe",
+            access=Access.HDX,
+            hdx_dataset="wfp-food-prices-for-zimbabwe",
+            hdx_resource="Zimbabwe - Food Prices",
+            publisher="WFP",
+            verified_on=_VERIFIED,
+            notes="CC BY-IGO; monthly; market level retail prices.",
+        ),
+        SourceSpec(
+            id="wfp_markets_zwe",
+            title="WFP markets, Zimbabwe",
+            access=Access.HDX,
+            hdx_dataset="wfp-food-prices-for-zimbabwe",
+            hdx_resource="Zimbabwe - Markets",
+            publisher="WFP",
+            verified_on=_VERIFIED,
+            notes="Market locations and admin units.",
+        ),
+        SourceSpec(
+            id="rainfall_zwe",
+            title="CHIRPS subnational rainfall, Zimbabwe (full history)",
+            access=Access.HDX,
+            hdx_dataset="zwe-rainfall-subnational",
+            hdx_resource="zwe-rainfall-subnat-full.csv",
+            publisher="WFP (CHIRPS based)",
+            verified_on=_VERIFIED,
+            notes="CC BY; dekadal; updated every 14 days; preliminary values replaced later.",
+        ),
+        SourceSpec(
+            id="cod_ab_zwe",
+            title="OCHA administrative boundaries and P-codes, Zimbabwe",
+            access=Access.HDX,
+            hdx_dataset="cod-ab-zwe",
+            hdx_resource="zwe_admin_boundaries.xlsx",
+            suffix=".xlsx",
+            publisher="OCHA",
+            verified_on=_VERIFIED,
+            notes="CC BY-IGO; P-code tables for admin 0 to 2.",
+        ),
+        SourceSpec(
+            id="ipc_zwe",
+            title="IPC acute food insecurity, Zimbabwe",
+            access=Access.HDX,
+            hdx_dataset="zimbabwe-acute-food-insecurity-country-data",
+            hdx_resource="ipc_zwe_area_long.csv",
+            publisher="IPC",
+            verified_on=_VERIFIED,
+            notes="CC0; full history, area level, long format. Last IPC update 2026-04-30.",
+        ),
+        SourceSpec(
+            id="hapi",
+            title="HDX Humanitarian API",
+            access=Access.CREDENTIAL_REQUIRED,
+            publisher="OCHA",
+            verified_on=_VERIFIED,
+            notes="403 'Invalid app identifier' without MAGUTA_HAPI_APP_IDENTIFIER.",
+        ),
+        SourceSpec(
+            id="reliefweb",
+            title="ReliefWeb reports API",
+            access=Access.CREDENTIAL_REQUIRED,
+            publisher="OCHA",
+            verified_on=_VERIFIED,
+            notes="403 without an approved appname; request at apidoc.reliefweb.int.",
+        ),
+    )
+}
+
+
+def get_source(source_id: str) -> SourceSpec:
+    """Look up a source, with a helpful error for unknown ids."""
+    try:
+        return SOURCES[source_id]
+    except KeyError:
+        known = ", ".join(sorted(SOURCES))
+        msg = f"unknown source {source_id!r}; known: {known}"
+        raise KeyError(msg) from None
