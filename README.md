@@ -96,6 +96,25 @@ infra/          Docker, Bicep, CI
 tests/
 ```
 
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
+
+```bash
+uv sync                      # install with dev tools
+uv run pre-commit install    # lint, format and type check on every commit
+cp .env.example .env         # then fill in any credentials you have
+
+uv run maguta sources        # list registered data sources
+uv run maguta fetch          # download all HDX sources into data/snapshots
+
+uv run pytest                # unit tests (network calls are mocked)
+uv run mypy src tests        # strict type checking
+uv run ruff check .          # lint
+```
+
+Behind a corporate proxy or antivirus HTTPS inspection, set `MAGUTA_USE_SYSTEM_TRUST_STORE=true` so TLS is verified against the operating system's trust store.
+
 ## Author
 
 Munyaradzi Comfort Zhou · [portfolio](https://munyaradzi-zhou.github.io/portfolio) · [GitHub](https://github.com/munyaradzi-zhou)
