@@ -72,6 +72,17 @@ class Lookups:
             indicator=indicator,
         )
 
+    def indicators(self, pcode: str | None = None) -> list[str]:
+        """Indicator keys held for one place, or anywhere when ``pcode`` is None."""
+        rows = self._read(
+            """
+            MATCH (r:Result)-[:ABOUT]->(p:Place) WHERE $pcode IS NULL OR p.pcode = $pcode
+            RETURN DISTINCT r.indicator AS indicator ORDER BY indicator
+            """,
+            pcode=pcode,
+        )
+        return [r["indicator"] for r in rows]
+
     def price_alerts(self, product: str = "maize_grain") -> list[dict[str, Any]]:
         """Latest ALPS reading per market for a product, highest price warning first.
 
