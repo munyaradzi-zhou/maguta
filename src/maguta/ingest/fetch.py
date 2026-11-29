@@ -7,9 +7,11 @@ from datetime import UTC, date, datetime
 from urllib.parse import urlencode
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
+from maguta.ingest.faostat import FaostatClient
 from maguta.ingest.fewsnet import FewsNetClient
 from maguta.ingest.hdx import HdxClient, HdxError
 from maguta.ingest.sources import Access, SourceSpec
+from maguta.ingest.worldbank import WorldBankClient
 
 
 class SourceNotFetchableError(RuntimeError):
@@ -81,4 +83,46 @@ def fetch_fewsnet(
         suffix=spec.suffix,
         media_type=media_type,
         licence=FEWS_NET_LICENCE,
+    )
+
+
+WORLD_BANK_LICENCE = "CC BY 4.0 (World Bank)"
+FAOSTAT_LICENCE = "CC BY 4.0 (FAO)"
+
+
+def fetch_worldbank(
+    spec: SourceSpec, wb: WorldBankClient, store: SnapshotStore
+) -> SnapshotManifest:
+    """Fetch every listed indicator (each verified complete) into one JSON snapshot."""
+    if (
+        spec.access is not Access.WORLD_BANK
+        or spec.worldbank_country is None
+        or not spec.worldbank_indicators
+    ):
+        msg = f"{spec.id} is not a World Bank source"
+        raise SourceNotFetchableError(msg)
+    content = wb.export(spec.worldbank_country, spec.worldbank_indicators)
+    return store.put(
+        content,
+        source_id=spec.id,
+        url=wb.url(spec.worldbank_country, ";".join(spec.worldbank_indicators)),
+        suffix=spec.suffix,
+        media_type="application/json",
+        licence=WORLD_BANK_LICENCE,
+    )
+
+
+def fetch_faostat(spec: SourceSpec, fao: FaostatClient, store: SnapshotStore) -> SnapshotManifest:
+    """Download a FAOSTAT bulk zip located through the catalogue, verified intact."""
+    if spec.access is not Access.FAOSTAT or spec.faostat_dataset is None:
+        msg = f"{spec.id} is not a FAOSTAT source"
+        raise SourceNotFetchableError(msg)
+    dataset = fao.dataset(spec.faostat_dataset)
+    return store.put(
+        fao.download(dataset),
+        source_id=spec.id,
+        url=dataset.file_location,
+        suffix=spec.suffix,
+        media_type="application/zip",
+        licence=FAOSTAT_LICENCE,
     )

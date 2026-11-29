@@ -169,3 +169,92 @@ def population_year_issue(population: pd.DataFrame, today: date) -> list[Quality
             ),
         )
     ]
+
+
+WORLD_BANK_MAX_LAG_YEARS = 3
+
+
+def worldbank_lag_issues(worldbank: pd.DataFrame, today: date) -> list[QualityIssue]:
+    """Indicators whose latest value is more than a few years old."""
+    latest = worldbank.groupby("indicator_id")["year"].max()
+    old = latest[latest < today.year - WORLD_BANK_MAX_LAG_YEARS].sort_index()
+    if old.empty:
+        return []
+    listing = ", ".join(f"{i} {y}" for i, y in old.items())
+    return [
+        QualityIssue(
+            source_id="worldbank_zwe",
+            check_id="freshness.indicator_lag",
+            severity=Severity.WARNING,
+            affected_rows=len(old),
+            detail=f"Latest values older than {WORLD_BANK_MAX_LAG_YEARS} years: {listing}.",
+        )
+    ]
+
+
+ROUNDING_WINDOW = 12
+ROUNDING_STEP = 1000
+
+
+def faostat_rounding_issues(faostat: pd.DataFrame) -> list[QualityIssue]:
+    """Monthly series whose recent values are all whole thousands: precision was lost.
+
+    Since Jan 2025 the Zimbabwe food price index is published to 3 significant figures,
+    so month to month changes below about 1% cannot be measured, and any inflation derived
+    from it is unreliable at monthly resolution.
+    """
+    monthly = faostat[faostat["month"].notna() & faostat["value"].notna()]
+    issues: list[QualityIssue] = []
+    for (dataset_key, item), series in monthly.groupby(["dataset", "item"]):
+        dataset = str(dataset_key)
+        recent = series.sort_values(["year_start", "month"]).tail(ROUNDING_WINDOW)["value"]
+        if (
+            len(recent) == ROUNDING_WINDOW
+            and (recent >= ROUNDING_STEP).all()
+            and (recent % ROUNDING_STEP == 0).all()
+        ):
+            issues.append(
+                QualityIssue(
+                    source_id=f"faostat_{'cpi' if dataset == 'CP' else dataset.lower()}",
+                    check_id="precision.rounded_series",
+                    severity=Severity.WARNING,
+                    affected_rows=len(recent),
+                    detail=(
+                        f"{item}: the last {ROUNDING_WINDOW} monthly values are whole "
+                        f"multiples of {ROUNDING_STEP:,}; changes under about 1% are not "
+                        "measurable and derived monthly inflation is unreliable."
+                    ),
+                )
+            )
+    return issues
+
+
+POPULATION_TOLERANCE = 0.02
+
+
+def population_cross_source_issue(
+    population: pd.DataFrame, worldbank: pd.DataFrame
+) -> list[QualityIssue]:
+    """COD-PS and World Bank national population for the same year should agree."""
+    year = int(population["year"].max())
+    wb = worldbank[(worldbank["indicator_id"] == "SP.POP.TOTL") & (worldbank["year"] == year)]
+    if wb.empty:
+        return []
+    cod_total = float(population["total"].sum())
+    wb_total = float(wb["value"].iloc[0])
+    gap = (cod_total - wb_total) / wb_total
+    if abs(gap) <= POPULATION_TOLERANCE:
+        return []
+    return [
+        QualityIssue(
+            source_id="cod_ps_zwe",
+            check_id="population.cross_source",
+            severity=Severity.WARNING,
+            affected_rows=len(population),
+            detail=(
+                f"{year} population: COD-PS {cod_total:,.0f}, World Bank {wb_total:,.0f} "
+                f"({gap:+.1%}). Per capita figures depend on the denominator; Maguta uses "
+                "COD-PS and states it."
+            ),
+        )
+    ]

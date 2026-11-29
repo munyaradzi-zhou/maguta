@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -10,6 +12,7 @@ from maguta.staging.gazetteer import Gazetteer
 from maguta.staging.schemas import (
     Admin1Schema,
     Admin2Schema,
+    FaostatSchema,
     FewsNetIpcSchema,
     FewsNetPopulationSchema,
     FewsNetPricesSchema,
@@ -18,6 +21,7 @@ from maguta.staging.schemas import (
     PopulationSchema,
     PricesSchema,
     RainfallSchema,
+    WorldBankSchema,
 )
 from maguta.staging.units import parse_unit
 
@@ -264,3 +268,75 @@ def parse_fewsnet_population(path: Path) -> pd.DataFrame:
         }
     )
     return FewsNetPopulationSchema.validate(staged)
+
+
+def parse_worldbank(path: Path) -> pd.DataFrame:
+    """World Bank JSON snapshot → long table; years without a value are left out."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rows = [
+        {
+            "indicator_id": row["indicator"]["id"],
+            "indicator_name": row["indicator"]["value"],
+            "year": int(row["date"]),
+            "value": row["value"],
+            "obs_status": row["obs_status"] or None,
+        }
+        for rows in payload["indicators"].values()
+        for row in rows
+        if row["value"] is not None
+    ]
+    return WorldBankSchema.validate(
+        pd.DataFrame(rows, columns=list(WorldBankSchema.to_schema().columns))
+    )
+
+
+ZIMBABWE_FAO_AREA_CODE = "181"
+_CHUNK_ROWS = 500_000
+
+
+def parse_faostat(path: Path, dataset: str) -> pd.DataFrame:
+    """FAOSTAT bulk zip → Zimbabwe rows in long format.
+
+    Years such as "2022-2024" (3 year averages) become ``year_start`` and ``year_end``;
+    month codes 7001 to 7012 become months 1 to 12. Flags must be ones the zip itself
+    defines. The file is read in chunks because the production zip expands to several
+    hundred megabytes.
+    """
+    with zipfile.ZipFile(path) as archive:
+        flags_file = next(n for n in archive.namelist() if n.endswith("_Flags.csv"))
+        known_flags = set(pd.read_csv(archive.open(flags_file), encoding="latin-1")["Flag"])
+        member = next(n for n in archive.namelist() if n.endswith("_All_Data_(Normalized).csv"))
+        chunks = pd.read_csv(
+            archive.open(member), encoding="latin-1", dtype=str, chunksize=_CHUNK_ROWS
+        )
+        raw = pd.concat(c[c["Area Code"] == ZIMBABWE_FAO_AREA_CODE] for c in chunks)
+    if raw.empty:
+        msg = f"no Zimbabwe rows (FAO area {ZIMBABWE_FAO_AREA_CODE}) in FAOSTAT {dataset}"
+        raise ValueError(msg)
+    unknown = set(raw["Flag"].dropna()) - known_flags
+    if unknown:
+        msg = f"FAOSTAT {dataset} uses flags it does not define: {sorted(unknown)}"
+        raise ValueError(msg)
+    years = raw["Year"].str.split("-")
+    months = (
+        pd.to_numeric(raw["Months Code"]) - 7000
+        if "Months Code" in raw
+        else pd.Series(pd.NA, index=raw.index)
+    )
+    staged = pd.DataFrame(
+        {
+            "dataset": dataset,
+            "item_code": raw["Item Code"],
+            "item": raw["Item"],
+            "element_code": raw["Element Code"],
+            "element": raw["Element"],
+            "year_start": years.str[0],
+            "year_end": years.str[-1],
+            "month": months.astype("Int64"),
+            "unit": raw["Unit"],
+            "value": pd.to_numeric(raw["Value"]),
+            "flag": raw["Flag"].fillna(""),
+            "note": raw["Note"],
+        }
+    ).reset_index(drop=True)
+    return FaostatSchema.validate(staged)

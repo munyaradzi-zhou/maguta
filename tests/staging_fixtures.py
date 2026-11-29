@@ -6,6 +6,8 @@ committing or downloading the real data.
 
 import csv
 import io
+import json
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -470,6 +472,102 @@ def fewsnet_population_csv(rows: list[dict[str, str]] = FEWSNET_POPULATION_ROWS)
 FEWSNET_POPULATION_CSV = fewsnet_population_csv()
 
 
+# World Bank API v2 rows, shaped as returned (one list per indicator).
+def worldbank_row(indicator: str, name: str, year: int, value: float | None) -> dict[str, object]:
+    return {
+        "indicator": {"id": indicator, "value": name},
+        "country": {"id": "ZW", "value": "Zimbabwe"},
+        "countryiso3code": "ZWE",
+        "date": str(year),
+        "value": value,
+        "unit": "",
+        "obs_status": "",
+        "decimal": 1,
+    }
+
+
+WORLDBANK_PAYLOAD: dict[str, object] = {
+    "country": "ZWE",
+    "indicators": {
+        "SP.POP.TOTL": [
+            worldbank_row("SP.POP.TOTL", "Population, total", 2023, 1_900_000),
+            worldbank_row("SP.POP.TOTL", "Population, total", 2024, None),
+        ],
+        "FP.CPI.TOTL.ZG": [
+            worldbank_row("FP.CPI.TOTL.ZG", "Inflation, consumer prices (annual %)", 2022, 104.7),
+        ],
+    },
+}
+
+
+def worldbank_json(payload: dict[str, object] = WORLDBANK_PAYLOAD) -> str:
+    return json.dumps(payload, sort_keys=True)
+
+
+# FAOSTAT bulk zips: headers and flag files copied verbatim, Zimbabwe (181) plus one other area.
+FAOSTAT_HEADERS = {
+    "CP": "Area Code,Area Code (M49),Area,Item Code,Item,Element Code,Element,Months Code,Months,Year Code,Year,Unit,Value,Flag,Note",
+    "FS": "Area Code,Area Code (M49),Area,Item Code,Item,Element Code,Element,Year Code,Year,Unit,Value,Flag,Note",
+    "QCL": "Area Code,Area Code (M49),Area,Item Code,Item Code (CPC),Item,Element Code,Element,Year Code,Year,Unit,Value,Flag,Note",
+}
+FAOSTAT_FLAGS = {
+    "CP": "Flag, Description\r\nA,Official value\r\nE,Estimated value\r\nI,Value imputed by a receiving agency\r\nL,Missing value; data exist but were not collected\r\nX,Value from external organization\r\n",
+    "FS": "Flag, Description\r\nA,Official value\r\nE,Estimated value\r\nL,Missing value; data exist but were not collected\r\nO,Missing value\r\nQ,Missing value; suppressed\r\nX,Value from external organization\r\n",
+    "QCL": "Flag, Description\r\nA,Official figure\r\nE,Estimated value\r\nI,Value imputed by a receiving agency\r\nM,Missing value; data cannot exist\r\nX,Figure from external organization\r\n",
+}
+FAOSTAT_FILE_STEMS = {
+    "CP": "ConsumerPriceIndices_E",
+    "FS": "Food_Security_Data_E",
+    "QCL": "Production_Crops_Livestock_E",
+}
+
+
+def _cpi_rows() -> list[str]:
+    rows = []
+    for i in range(12):  # Jul 2025 to Jun 2026: food index rounded, general index not
+        year, month = (2025, 7 + i) if i < 6 else (2026, i - 5)
+        for item, name, value in (
+            ("23012", "Consumer Prices, General Indices (2015 = 100)", 38000.123 + i),
+            ("23013", "Consumer Prices, Food Indices (2015 = 100)", 102000.0 + 1000 * (i // 6)),
+        ):
+            rows.append(
+                f'181,\'716,Zimbabwe,{item},"{name}",6125,Value,{7000 + month},M{month},'
+                f"{year},{year},,{value},A,base year is 2015"
+            )
+    return rows
+
+
+FAOSTAT_ROWS = {
+    "CP": [
+        *_cpi_rows(),
+        '4,\'012,Algeria,23013,"Consumer Prices, Food Indices (2015 = 100)",6125,Value,7001,January,2026,2026,,250.0,A,',
+    ],
+    "FS": [
+        "181,'716,Zimbabwe,210041,Prevalence of undernourishment (percent) (3-year average),6121,Value,20222024,2022-2024,%,18.4,E,",
+        "181,'716,Zimbabwe,21025,Percentage of children under 5 years of age who are stunted (modelled estimates) (percent),6121,Value,2024,2024,%,25.9,E,",
+        "181,'716,Zimbabwe,21026,Percentage of children under 5 years affected by wasting (percent),6121,Value,2024,2024,%,,O,",
+    ],
+    "QCL": [
+        "181,'716,Zimbabwe,56,'0112,Maize (corn),5510,Production,2024,2024,t,634699,A,",
+        "181,'716,Zimbabwe,56,'0112,Maize (corn),5419,Yield,2024,2024,kg/ha,730,E,",
+        "181,'716,Zimbabwe,56,'0112,Maize (corn),5312,Area harvested,2024,2024,ha,,M,",
+        "4,'012,Algeria,56,'0112,Maize (corn),5510,Production,2024,2024,t,10,A,",
+    ],
+}
+
+
+def faostat_zip(dataset: str, rows: list[str] | None = None, flags: str | None = None) -> bytes:
+    stem = FAOSTAT_FILE_STEMS[dataset]
+    body = "\r\n".join(
+        [FAOSTAT_HEADERS[dataset], *(FAOSTAT_ROWS[dataset] if rows is None else rows)]
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"{stem}_All_Data_(Normalized).csv", (body + "\r\n").encode("latin-1"))
+        archive.writestr(f"{stem}_Flags.csv", (flags or FAOSTAT_FLAGS[dataset]).encode("latin-1"))
+    return buffer.getvalue()
+
+
 def write_cod_workbook(path: Path) -> Path:
     with pd.ExcelWriter(path) as writer:
         ADMIN1.to_excel(writer, sheet_name="zwe_admin1", index=False)
@@ -501,4 +599,11 @@ def populate_store(root: Path, **overrides: str) -> SnapshotStore:
     }
     for source_id, content in csvs.items():
         store.put(content.encode(), source_id=source_id, url="u", suffix=".csv")
+    store.put(worldbank_json().encode(), source_id="worldbank_zwe", url="u", suffix=".json")
+    for source_id, dataset in (
+        ("faostat_cpi", "CP"),
+        ("faostat_food_security", "FS"),
+        ("faostat_production", "QCL"),
+    ):
+        store.put(faostat_zip(dataset), source_id=source_id, url="u", suffix=".zip")
     return store

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     hdx_base_url: str = "https://data.humdata.org"
     fewsnet_base_url: str = "https://fdw.fews.net/api"
     worldbank_base_url: str = "https://api.worldbank.org/v2"
+    faostat_catalogue_url: str = "https://bulks-faostat.fao.org/production/datasets_E.json"
 
     # Optional FEWS NET Data Warehouse login (HTTP Basic). Public data needs none; a login
     # can reveal data shared only with registered users.

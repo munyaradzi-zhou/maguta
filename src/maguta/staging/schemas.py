@@ -322,3 +322,58 @@ class FewsNetPopulationSchema(pa.DataFrameModel):
     @pa.dataframe_check
     def range_ordered(cls, df: pd.DataFrame) -> pd.Series:
         return df["population_low"].isna() | (df["population_high"] >= df["population_low"])
+
+
+class WorldBankSchema(pa.DataFrameModel):
+    """World Bank indicators: one value per indicator and year."""
+
+    indicator_id: Series[str]
+    indicator_name: Series[str]
+    year: Series[int] = pa.Field(ge=1960)
+    value: Series[float]
+    obs_status: Series[str] = pa.Field(nullable=True)
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = ("indicator_id", "year")
+
+    @pa.check("value")
+    def finite(cls, value: pd.Series) -> pd.Series:
+        return pd.Series(value.abs() != float("inf"))
+
+
+FAOSTAT_MISSING_FLAGS = ("L", "M", "O", "Q")
+
+
+class FaostatSchema(pa.DataFrameModel):
+    """FAOSTAT observations for Zimbabwe, in long format across datasets."""
+
+    dataset: Series[str] = pa.Field(isin=["CP", "FS", "QCL"])
+    item_code: Series[str]
+    item: Series[str]
+    element_code: Series[int]
+    element: Series[str]
+    year_start: Series[int] = pa.Field(ge=1960)
+    year_end: Series[int] = pa.Field(ge=1960)
+    month: Series[pd.Int64Dtype] = pa.Field(
+        nullable=True, in_range={"min_value": 1, "max_value": 12}
+    )
+    unit: Series[str] = pa.Field(nullable=True)
+    value: Series[float] = pa.Field(nullable=True)
+    flag: Series[str]
+    note: Series[str] = pa.Field(nullable=True)
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = ("dataset", "item_code", "element_code", "year_start", "year_end", "month")
+
+    @pa.dataframe_check
+    def years_ordered(cls, df: pd.DataFrame) -> pd.Series:
+        return df["year_end"] >= df["year_start"]
+
+    @pa.dataframe_check
+    def value_missing_only_when_flagged(cls, df: pd.DataFrame) -> pd.Series:
+        """An empty value must carry one of FAOSTAT's missing value flags."""
+        return df["value"].notna() | df["flag"].isin(list(FAOSTAT_MISSING_FLAGS))
