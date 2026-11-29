@@ -17,9 +17,10 @@ import duckdb
 import pandas as pd
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
-from maguta.staging.gazetteer import Gazetteer
+from maguta.staging.gazetteer import FEWS_NET_ADMIN2, Gazetteer
 from maguta.staging.parsers import (
     parse_cod_admin,
+    parse_fewsnet_ipc,
     parse_ipc,
     parse_rainfall,
     parse_wfp_markets,
@@ -27,13 +28,20 @@ from maguta.staging.parsers import (
 )
 from maguta.staging.quality import (
     QualityIssue,
+    fewsnet_scope_issues,
     ipc_phase_issues,
     missing_admin_issues,
     staleness_issue,
 )
 
 # Freshness limits per source, in days since the latest observation.
-MAX_AGE_DAYS = {"wfp_prices_zwe": 62, "rainfall_zwe": 30, "ipc_zwe": 240}
+# FEWS NET reports monthly, so two missed reports make the classification stale.
+MAX_AGE_DAYS = {
+    "wfp_prices_zwe": 62,
+    "rainfall_zwe": 30,
+    "ipc_zwe": 240,
+    "fewsnet_ipc_zwe": 62,
+}
 
 
 class MissingSnapshotError(LookupError):
@@ -77,6 +85,10 @@ def build_warehouse(
     prices = parse_wfp_prices(snapshot_path("wfp_prices_zwe"), gazetteer)
     rainfall = parse_rainfall(snapshot_path("rainfall_zwe"))
     ipc = parse_ipc(snapshot_path("ipc_zwe"), gazetteer)
+    fewsnet_ipc = parse_fewsnet_ipc(
+        snapshot_path("fewsnet_ipc_zwe"),
+        Gazetteer(admin1, admin2, admin2_aliases=FEWS_NET_ADMIN2),
+    )
 
     tables: dict[str, tuple[pd.DataFrame, list[str]]] = {
         "admin1": (admin1, ["cod_ab_zwe"]),
@@ -85,6 +97,7 @@ def build_warehouse(
         "prices": (prices, ["wfp_prices_zwe", "cod_ab_zwe"]),
         "rainfall": (rainfall, ["rainfall_zwe"]),
         "ipc": (ipc, ["ipc_zwe", "cod_ab_zwe"]),
+        "fewsnet_ipc": (fewsnet_ipc, ["fewsnet_ipc_zwe", "cod_ab_zwe"]),
     }
 
     now = today()
@@ -92,6 +105,7 @@ def build_warehouse(
         *ipc_phase_issues(ipc),
         *missing_admin_issues(prices, "wfp_prices_zwe"),
         *missing_admin_issues(markets, "wfp_markets_zwe"),
+        *fewsnet_scope_issues(fewsnet_ipc),
         *staleness_issue(
             "wfp_prices_zwe", prices["date"].max().date(), now, MAX_AGE_DAYS["wfp_prices_zwe"]
         ),
@@ -100,6 +114,12 @@ def build_warehouse(
         ),
         *staleness_issue(
             "ipc_zwe", ipc["analysis_month"].max().date(), now, MAX_AGE_DAYS["ipc_zwe"]
+        ),
+        *staleness_issue(
+            "fewsnet_ipc_zwe",
+            fewsnet_ipc["reporting_month"].max().date(),
+            now,
+            MAX_AGE_DAYS["fewsnet_ipc_zwe"],
         ),
     ]
 

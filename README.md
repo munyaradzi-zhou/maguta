@@ -31,7 +31,7 @@ Maguta drafts briefs and answers analysts' questions under one rule: **a number 
 flowchart LR
   subgraph Sources
     A1[HDX HAPI / WFP prices]
-    A2[IPC]
+    A2[IPC / FEWS NET classification]
     A3[Rainfall CHIRPS]
     A4[FAOSTAT / GIEWS]
     A5[ReliefWeb / FEWS NET reports]
@@ -106,7 +106,8 @@ uv run pre-commit install    # lint, format and type check on every commit
 cp .env.example .env         # then fill in any credentials you have
 
 uv run maguta sources        # list registered data sources
-uv run maguta fetch          # download all HDX sources into data/snapshots
+uv run maguta fetch          # download every public source into data/snapshots
+uv run maguta build          # validate and stage everything into data/maguta.duckdb
 
 uv run pytest                # unit tests (network calls are mocked)
 uv run mypy src tests        # strict type checking

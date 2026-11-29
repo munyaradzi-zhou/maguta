@@ -4,6 +4,8 @@ Values are synthetic but realistic, so parsers are tested against true formats w
 committing or downloading the real data.
 """
 
+import csv
+import io
 from pathlib import Path
 
 import pandas as pd
@@ -60,6 +62,122 @@ Oct 2020,ZWE,15557469,Mashonaland Central,Muzarabani,current,2020-10-01,2020-12-
 Oct 2020,ZWE,15557469,Mashonaland Central,Muzarabani,current,2020-10-01,2020-12-31,3+,100,0.1
 """
 
+# FEWS NET ipcphase CSV export: header copied verbatim (42 columns, UTF-8 with BOM).
+FEWSNET_IPC_HEADER_LINE = "source_organization,source_document,country,country_code,geographic_group,fewsnet_region,geographic_unit_full_name,geographic_unit_name,unit_type,fnid,classification_scale,scenario_name,preference_rating,is_allowing_for_assistance,projection_start,projection_end,status,value,pct_phase3,pct_phase4,pct_phase5,description,id,datacollectionperiod,datacollection,scenario,geographic_unit,datasourceorganization,datasourcedocument,document_type,dataseries,dataseries_name,specialization_type,dataseries_specialization_type,data_usage_policy,created,modified,status_changed,collection_status,collection_status_changed,collection_schedule,reporting_date"
+FEWSNET_IPC_HEADER = FEWSNET_IPC_HEADER_LINE.split(",")
+
+
+def fewsnet_row(
+    full_name: str,
+    unit_type: str,
+    fnid: str,
+    scenario: str,
+    start: str,
+    end: str,
+    value: str,
+    reported: str,
+    scale: str = "IPC 3.1",
+    status: str = "Collected",
+) -> dict[str, str]:
+    return {
+        "source_organization": "FEWS NET",
+        "source_document": "Food Security Outlook, Zimbabwe",
+        "country": "Zimbabwe",
+        "country_code": "ZW",
+        "geographic_unit_full_name": full_name,
+        "geographic_unit_name": full_name.split(", ", maxsplit=1)[0],
+        "unit_type": unit_type,
+        "fnid": fnid,
+        "classification_scale": scale,
+        "projection_start": start,
+        "projection_end": end,
+        "status": status,
+        "value": value,
+        "scenario": scenario,
+        "document_type": "Acute Food Insecurity Classification",
+        "data_usage_policy": "Public",
+        "collection_status": "Published",
+        "reporting_date": reported,
+    }
+
+
+FEWSNET_ROWS = [
+    fewsnet_row(
+        "Midlands Commercial Farming, Gweru Rural, Midlands, Zimbabwe",
+        "fsc_admin_lhz",
+        "ZW2021C3180101",
+        "CS",
+        "2026-10-01",
+        "2026-10-31",
+        "2.0",
+        "2026-10-01",
+    ),
+    fewsnet_row(
+        "Lusulu, Lupane and Southern Gokwe Mixed Agriculture, Gweru Rural, Midlands, Zimbabwe",
+        "fsc_admin_lhz",
+        "ZW2021C3180102",
+        "ML1",
+        "2026-10-01",
+        "2027-01-31",
+        "3.0",
+        "2026-10-01",
+    ),
+    fewsnet_row(
+        "Harare Peri-urban, Harare Urban, Harare, Zimbabwe",
+        "fsc_admin_lhz",
+        "ZW2021C3190101",
+        "ML2",
+        "2027-02-01",
+        "2027-05-31",
+        "3.0",
+        "2026-10-01",
+    ),
+    fewsnet_row(
+        "Reserves, parks, forests, Zimbabwe",
+        "national_park",
+        "ZW2021C3999999",
+        "CS",
+        "2026-10-01",
+        "2026-10-31",
+        "",
+        "2026-10-01",
+        status="Not Available",
+    ),
+    fewsnet_row(
+        "Zimbabwe",
+        "admin0",
+        "ZW",
+        "ML",
+        "2026-10-01",
+        "2026-10-31",
+        "3.0",
+        "2026-10-01",
+        scale="IPC Highest Household",
+    ),
+    fewsnet_row(  # reported before the cutoff, on IPC 2.0: dropped by the parser
+        "Midlands Commercial Farming, Gweru Rural, Midlands, Zimbabwe",
+        "fsc_admin_lhz",
+        "ZW2013C3180101",
+        "ML2",
+        "2019-02-01",
+        "2019-05-31",
+        "2.0",
+        "2018-12-01",
+        scale="IPC 2.0",
+    ),
+]
+
+
+def fewsnet_csv(rows: list[dict[str, str]] = FEWSNET_ROWS) -> str:
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=FEWSNET_IPC_HEADER, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return "\ufeff" + buffer.getvalue()  # FDW exports start with a byte order mark
+
+
+FEWSNET_IPC_CSV = fewsnet_csv()
+
 
 def write_cod_workbook(path: Path) -> Path:
     with pd.ExcelWriter(path) as writer:
@@ -84,6 +202,7 @@ def populate_store(root: Path, **overrides: str) -> SnapshotStore:
         "wfp_prices_zwe": PRICES_CSV,
         "rainfall_zwe": RAINFALL_CSV,
         "ipc_zwe": IPC_CSV,
+        "fewsnet_ipc_zwe": FEWSNET_IPC_CSV,
         **overrides,
     }
     for source_id, content in csvs.items():

@@ -10,12 +10,18 @@ from maguta.staging.gazetteer import Gazetteer
 from maguta.staging.schemas import (
     Admin1Schema,
     Admin2Schema,
+    FewsNetIpcSchema,
     IpcSchema,
     MarketsSchema,
     PricesSchema,
     RainfallSchema,
 )
 from maguta.staging.units import parse_unit
+
+# First FEWS NET reporting month kept: IPC 3.x and today's district boundaries throughout.
+# The API's start_date filters on projection end, so December 2018 projections reaching into
+# 2019 are returned too; they are on IPC 2.0 and are dropped here, by reporting month.
+FEWS_NET_FIRST_REPORT = pd.Timestamp(2019, 1, 1)
 
 
 def parse_cod_admin(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -110,3 +116,43 @@ def parse_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
         }
     )
     return IpcSchema.validate(staged)
+
+
+def parse_fewsnet_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+    """FEWS NET ``ipcphase`` CSV export → classification table with P-codes.
+
+    Livelihood zone units are named "<zone>, <district>, <province>, Zimbabwe" (zone names
+    may contain commas, so the name is split from the right). Parks and the national row are
+    kept, without a district. Reports before ``FEWS_NET_FIRST_REPORT`` are dropped. Pass a
+    gazetteer built with ``FEWS_NET_ADMIN2``.
+    """
+    raw = pd.read_csv(path, encoding="utf-8-sig", low_memory=False)
+    reported = pd.to_datetime(raw["reporting_date"], format="%Y-%m-%d")
+    raw = raw[reported >= FEWS_NET_FIRST_REPORT].reset_index(drop=True)
+    zones = raw["unit_type"] == "fsc_admin_lhz"
+    parts = raw["geographic_unit_full_name"].where(zones).str.rsplit(", ", n=3, expand=True)
+    parts = parts.reindex(columns=range(4))
+    off_country = zones & (parts[3] != "Zimbabwe")
+    if off_country.any():
+        names = sorted(raw.loc[off_country, "geographic_unit_full_name"].unique())
+        msg = f"unexpected FEWS NET unit names: {names[:5]}"
+        raise ValueError(msg)
+    admin1, admin2 = gazetteer.resolve(parts[2], parts[1])
+    staged = pd.DataFrame(
+        {
+            "reporting_month": pd.to_datetime(raw["reporting_date"], format="%Y-%m-%d"),
+            "scenario": raw["scenario"],
+            "projection_start": pd.to_datetime(raw["projection_start"], format="%Y-%m-%d"),
+            "projection_end": pd.to_datetime(raw["projection_end"], format="%Y-%m-%d"),
+            "fnid": raw["fnid"],
+            "unit_type": raw["unit_type"],
+            "zone": parts[0].fillna(raw["geographic_unit_name"]),
+            "admin1_pcode": admin1,
+            "admin2_pcode": admin2,
+            "classification_scale": raw["classification_scale"],
+            "phase": raw["value"].astype("Int64"),
+            "status": raw["status"],
+            "source_document": raw["source_document"],
+        }
+    )
+    return FewsNetIpcSchema.validate(staged)
