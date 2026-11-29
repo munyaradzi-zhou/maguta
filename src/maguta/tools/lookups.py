@@ -77,6 +77,14 @@ class Lookups:
             indicator=indicator,
         )
 
+    def parents(self, pcode: str) -> list[str]:
+        """P-codes of the places containing ``pcode`` (its province, then the country)."""
+        rows = self._read(
+            "MATCH (:Place {pcode: $pcode})-[:PART_OF*1..2]->(p:Place) RETURN p.pcode AS pcode",
+            pcode=pcode,
+        )
+        return [r["pcode"] for r in rows if r["pcode"] != "ZW"]
+
     def indicators(self, pcode: str | None = None) -> list[str]:
         """Indicator keys held for one place, or anywhere when ``pcode`` is None."""
         rows = self._read(

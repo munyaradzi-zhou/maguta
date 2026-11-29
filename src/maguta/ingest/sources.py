@@ -19,6 +19,7 @@ class Access(StrEnum):
     FEWS_NET = "fews_net"
     WORLD_BANK = "world_bank"
     FAOSTAT = "faostat"
+    FEWS_NET_REPORTS = "fews_net_reports"
     CREDENTIAL_REQUIRED = "credential_required"
 
 
@@ -261,6 +262,18 @@ SOURCES: dict[str, SourceSpec] = {
             publisher="FAO",
             verified_on=_VERIFIED_FEWS_NET,
             notes="CC BY 4.0; yearly area, yield and production, 1961 to 2024; 34 MB zip.",
+        ),
+        SourceSpec(
+            id="fewsnet_reports_zwe",
+            title="FEWS NET Zimbabwe reports: outlooks, outlook updates, key message updates",
+            access=Access.FEWS_NET_REPORTS,
+            suffix=".html",
+            publisher="FEWS NET",
+            verified_on=date(2026, 11, 29),
+            notes=(
+                "One report a month at a predictable URL; one snapshot per report; robots.txt "
+                "allows report pages, archive ?page= is disallowed. Cite FEWS NET and link."
+            ),
         ),
         SourceSpec(
             id="hapi",

@@ -122,6 +122,9 @@ uv run maguta graph          # rerun the analyses, write bundles, rebuild the gr
 uv run maguta mcp            # serve the lookup tools over MCP (stdio)
 uv run maguta ask "Which maize markets have price warnings?" --bundle answer.json
 uv run maguta ask --plan "Which Phase 3 districts had under 50% of average rainfall?"
+docker compose up -d qdrant      # report passage index
+uv run maguta fetch fewsnet_reports_zwe   # FEWS NET Zimbabwe reports, 5 s between requests
+uv run maguta index              # passages, embeddings, hybrid index
 
 uv run pytest                # unit tests (network calls are mocked)
 uv run mypy src tests        # strict type checking
@@ -134,9 +137,13 @@ uv run ruff check .          # lint
 
 With `--plan`, a LangGraph plan and execute graph first splits the question into at most five sub questions with dependencies (the decomposition method of my MSc thesis), answers each with the lookup agent using earlier verified answers as context, then combines them under the same checks. A refused step stops the run rather than letting later steps build on it.
 
+### Report search
+
+FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored as snapshots like every other source, then split into passages (whole paragraphs within one section, about 180 words) that keep their report, month, section and the places they name. `maguta index` embeds them with Azure OpenAI `text-embedding-3-large` (1,024 dimensions) and indexes them in Qdrant with a sparse BM25 vector as well; `search_reports` fuses the two rankings with reciprocal rank fusion and can filter by place (a district also matches its province) and month. Passages are cited by `psg_` id, and the verifier refuses any quotation that is not word for word in a passage a tool returned. Report text is FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); Maguta is not endorsed by FEWS NET.
+
 ### MCP tools
 
-`maguta mcp` exposes five read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `districts_at_phase` and `graph_query` (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
+`maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `districts_at_phase`, `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
 
 ```json
 {

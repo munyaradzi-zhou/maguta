@@ -17,6 +17,13 @@ services:
       timeout: 5s
       retries: 30
 
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+
   # Throwaway instance for the integration tests (they wipe the graph):
   #   docker compose --profile test up -d neo4j-test
   neo4j-test:
@@ -36,3 +43,4 @@ services:
 
 volumes:
   neo4j-data:
+  qdrant-data:

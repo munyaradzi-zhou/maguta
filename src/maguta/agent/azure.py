@@ -69,3 +69,41 @@ class AzureChat:
         )
         tokens = response.usage.total_tokens if response.usage else 0
         return ModelTurn(content=message.content, tool_calls=calls, tokens=tokens)
+
+
+class AzureEmbedder:
+    """An Azure OpenAI embedding deployment (text-embedding-3), vectors of ``dimensions``."""
+
+    def __init__(self, settings: Settings, transport: httpx2.BaseTransport | None = None) -> None:
+        endpoint = settings.azure_openai_endpoint
+        key = settings.azure_openai_api_key
+        deployment = settings.azure_openai_embedding_deployment
+        if not (endpoint and key and deployment):
+            msg = (
+                "set MAGUTA_AZURE_OPENAI_ENDPOINT, MAGUTA_AZURE_OPENAI_API_KEY and "
+                "MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT in .env"
+            )
+            raise ModelNotConfiguredError(msg)
+        verify: ssl.SSLContext | bool = (
+            truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            if settings.use_system_trust_store
+            else True
+        )
+        self._client = openai.OpenAI(
+            base_url=endpoint.rstrip("/") + "/openai/v1/",
+            api_key=key.get_secret_value(),
+            http_client=openai.DefaultHttpxClient(
+                verify=verify, timeout=settings.http_timeout_s, transport=transport
+            ),
+        )
+        self._deployment = deployment
+        self.dimensions = settings.embedding_dimensions
+        self.name = f"azure-openai:{deployment}@{self.dimensions}"
+        self.tokens = 0
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        response = self._client.embeddings.create(
+            model=self._deployment, input=list(texts), dimensions=self.dimensions
+        )
+        self.tokens += response.usage.total_tokens
+        return [d.embedding for d in sorted(response.data, key=lambda d: d.index)]

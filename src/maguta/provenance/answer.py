@@ -58,8 +58,21 @@ def answer_prov(answer: Answer, created_at: datetime) -> ProvDocument:
 
     results = {}
     for output_id, figure in answer.figures.items():
-        attributes: dict[str, Any] = {"prov:type": "maguta:Result"}
-        for key in ("indicator", "value", "unit", "period_start", "period_end", "method"):
+        kind = "maguta:Passage" if "passage_id" in figure else "maguta:Result"
+        attributes: dict[str, Any] = {"prov:type": kind}
+        for key in (
+            "indicator",
+            "value",
+            "unit",
+            "period_start",
+            "period_end",
+            "method",
+            "report",
+            "url",
+            "month",
+            "section",
+            "snapshot_id",
+        ):
             if figure.get(key) is not None:
                 attributes[f"maguta:{key}"] = figure[key]
         if figure.get("bundles"):

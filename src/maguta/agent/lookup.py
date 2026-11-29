@@ -29,10 +29,13 @@ from mcp.types import CallToolResult
 MAX_TOOL_ROUNDS = 4
 MAX_REPAIRS = 1
 MAX_TOOL_CALLS = 12  # per answer; a lookup needing more should be a planned question
-OUTPUT_ID_RE = re.compile(r"\bres_[0-9a-f]{16}\b")
+# Citable ids: computed figures (res_) and report passages (psg_).
+OUTPUT_ID_RE = re.compile(r"\b(?:res|psg)_[0-9a-f]{16}\b")
+MIN_QUOTE_WORDS = 3
+_QUOTE_RE = re.compile(r"[\"\u201c]([^\"\u201c\u201d]+)[\"\u201d]")
 # Tokens that hold digits but are identifiers, not figures.
 _IDENTIFIERS_RE = re.compile(
-    r"\b(?:res|run|snp)_[0-9a-f]+\b|\b[A-Z]{2}\d{2,}[A-Z]?\d*\b|\bPhase\s+[1-5]\b"
+    r"\b(?:res|psg|run|snp)_[0-9a-f]+\b|\b[A-Z]{2}\d{2,}[A-Z]?\d*\b|\bPhase\s+[1-5]\b"
 )
 _NUMBER_RE = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?:\s*(million|thousand|%))?", re.I)
 _SCALE = {"million": 1e6, "thousand": 1e3}
@@ -48,6 +51,11 @@ Rules:
 - For ALPS price warnings, mention when a market's reading is months behind the newest.
 - National totals are held under place ZW; prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
+- search_reports returns FEWS NET report passages, each with a passage_id: cite it in
+  square brackets like an output_id. Quote report wording only exactly, in double quotes,
+  and say it is FEWS NET's assessment, naming the report and its month. A passage
+  describes the time of its report: never present an older report as current.
+  Prefer computed figures for numbers.
 - Be brief: a few sentences, no headings.
 """
 
@@ -173,7 +181,7 @@ def _numbers(text: str) -> list[tuple[str, float]]:
 
 
 _NOISE_RE = re.compile(
-    r"https?://[^\s\"]+|\b(?:res|run|snp)_[0-9a-f]+\b"
+    r"https?://[^\s\"]+|\b(?:res|psg|run|snp)_[0-9a-f]+\b"
     r"|T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?"
 )
 _DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
@@ -182,6 +190,12 @@ _DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 def _tool_numbers_text(tool_text: str) -> str:
     """Tool output with URLs, ids and clock times removed and dates split into numbers."""
     return _DATE_RE.sub(r"\1 \2 \3", _NOISE_RE.sub(" ", tool_text))
+
+
+def _squash(text: str) -> str:
+    """Quote comparison form: case, whitespace and quote characters do not matter."""
+    text = text.lower().replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"\s+", " ", text).strip(" .,;:")
 
 
 def _decimals(raw: str) -> int:
@@ -227,6 +241,10 @@ def check_answer(
         problems.append(f"states numbers no tool returned: {', '.join(stray)}")
     if _numbers(text) and not cited:
         problems.append("states numbers but cites no output_id")
+    passages = [_squash(str(f["text"])) for f in seen.values() if "passage_id" in f]
+    for quote in _QUOTE_RE.findall(text):
+        if len(quote.split()) >= MIN_QUOTE_WORDS and not any(_squash(quote) in p for p in passages):
+            problems.append(f'quotes words no passage contains: "{quote.strip()}"')
     return problems
 
 
