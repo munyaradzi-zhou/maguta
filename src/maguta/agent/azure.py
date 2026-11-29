@@ -26,6 +26,7 @@ class AzureChat:
         settings: Settings,
         temperature: float = 0.0,
         transport: httpx2.BaseTransport | None = None,
+        max_retries: int = 2,
     ) -> None:
         endpoint = settings.azure_openai_endpoint
         key = settings.azure_openai_api_key
@@ -47,6 +48,7 @@ class AzureChat:
             http_client=openai.DefaultHttpxClient(
                 verify=verify, timeout=settings.http_timeout_s, transport=transport
             ),
+            max_retries=max_retries,  # rate limits (429) back off and retry
         )
         self.name = f"azure-openai:{deployment}"
         self._deployment = deployment
