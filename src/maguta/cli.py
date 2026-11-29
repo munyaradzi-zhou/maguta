@@ -6,9 +6,12 @@ from typing import Annotated
 
 import duckdb
 import httpx
+import pandas as pd
 import typer
 
 from maguta.analytics.alps import alps_by_market, latest_results, monthly_usd_prices
+from maguta.analytics.food_insecurity import district_phases, exposure, phase_results
+from maguta.analytics.rainfall import season_results, season_to_date
 from maguta.config import get_settings
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
 from maguta.ingest.faostat import FaostatClient, FaostatError
@@ -158,6 +161,85 @@ def alps(
             f"expected {row['expected']:7.3f}  PEW {row['pew']:+5.2f}  {row['phase']:<7} "
             f"{result.output_id if result else '(no location)'}{stale}"
         )
+
+
+def _warehouse(*tables: str) -> tuple[dict[str, pd.DataFrame], tuple[str, ...]]:
+    """Read tables from the warehouse, with the snapshot ids they were built from."""
+    db = get_settings().data_dir / "maguta.duckdb"
+    if not db.exists():
+        typer.secho("no warehouse; run `maguta build`", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    with duckdb.connect(str(db), read_only=True) as con:
+        frames = {t: con.execute(f"SELECT * FROM {t}").df() for t in tables}
+        placeholders = ", ".join("?" for _ in tables)
+        rows = con.execute(
+            f"SELECT DISTINCT snapshot_id FROM lineage WHERE table_name IN ({placeholders}) "
+            "ORDER BY 1",
+            list(tables),
+        ).fetchall()
+    return frames, tuple(r[0] for r in rows)
+
+
+@app.command()
+def rainfall() -> None:
+    """Season to date rainfall per district, as % of the long term average."""
+    frames, inputs = _warehouse("rainfall", "admin2")
+    std = season_to_date(frames["rainfall"])
+    if std.table.empty:
+        typer.secho(
+            f"no district has every dekad since {std.season_start:%d %b %Y}; nothing to report",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    names = frames["admin2"].set_index("pcode")["name"]
+    results = {r.location: r for r in season_results(std, inputs)}
+    typer.echo(
+        f"Season {std.season_start:%d %b %Y} to dekad of {std.last_dekad:%d %b %Y}; "
+        f"{int(std.table['prelim_dekads'].max())} preliminary dekad(s)"
+    )
+    for row in std.table.sort_values("pct_of_average").to_dict("records"):
+        pcode = str(row["pcode"])
+        typer.echo(
+            f"{names.get(pcode, pcode)[:24]:<24} {pcode:<7} {row['total_mm']:7.1f} mm "
+            f"of {row['average_mm']:7.1f}  {row['pct_of_average']:6.1f}%  {row['band']:<19} "
+            f"{results[pcode].output_id}"
+        )
+    missing = sorted(set(names.index) - set(std.table["pcode"]))
+    if missing or std.incomplete:
+        typer.echo(f"not reported (missing or incomplete): {missing or sorted(std.incomplete)}")
+
+
+@app.command()
+def districts(
+    scenario: Annotated[str, typer.Option(help="CS, ML1 or ML2.")] = "CS",
+) -> None:
+    """Highest FEWS NET zone phase per district, and people living in affected districts."""
+    frames, inputs = _warehouse("fewsnet_ipc", "population", "admin2")
+    phases = district_phases(frames["fewsnet_ipc"], frames["population"], scenario)
+    names = frames["admin2"].set_index("pcode")["name"]
+    results = phase_results(phases, inputs)
+    typer.echo(
+        f"FEWS NET {scenario}, reported {phases.reporting_month:%b %Y}, "
+        f"valid {phases.period.start:%d %b %Y} to {phases.period.end:%d %b %Y}"
+    )
+    ordered = phases.table.sort_values(["max_phase", "admin2_pcode"], ascending=[False, True])
+    for row in ordered.to_dict("records"):
+        pcode = str(row["admin2_pcode"])
+        typer.echo(
+            f"{names.get(pcode, pcode)[:24]:<24} {pcode:<7} phase {int(row['max_phase'])}  "
+            f"zones {row['zones_phase3plus']}/{row['zones']} at 3+  "
+            f"population {int(row['population']):>9,}"
+        )
+    affected, classified, unclassified = exposure(phases)
+    national = results[-1]
+    typer.echo(
+        f"People in districts with a Phase 3+ zone: {affected:,} of {classified:,} in classified "
+        f"districts ({affected / classified:.0%}); exposure, not need. {national.output_id}"
+    )
+    typer.echo(
+        f"Not classified by FEWS NET: {len(phases.unclassified)} districts, {unclassified:,} people"
+    )
 
 
 if __name__ == "__main__":
