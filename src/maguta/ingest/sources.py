@@ -16,6 +16,7 @@ class Access(StrEnum):
     """How a source is reached."""
 
     HDX = "hdx"
+    FEWS_NET = "fews_net"
     CREDENTIAL_REQUIRED = "credential_required"
 
 
@@ -29,6 +30,8 @@ class SourceSpec(BaseModel):
     access: Access
     hdx_dataset: str | None = None
     hdx_resource: str | None = None
+    fewsnet_endpoint: str | None = None
+    fewsnet_params: dict[str, str] = {}
     suffix: str = ".csv"
     publisher: str
     verified_on: date
@@ -36,6 +39,7 @@ class SourceSpec(BaseModel):
 
 
 _VERIFIED = date(2026, 11, 28)
+_VERIFIED_FEWS_NET = date(2026, 11, 29)
 
 SOURCES: dict[str, SourceSpec] = {
     s.id: s
@@ -90,6 +94,32 @@ SOURCES: dict[str, SourceSpec] = {
             publisher="IPC",
             verified_on=_VERIFIED,
             notes="CC0; full history, area level, long format. Last IPC update 2026-04-30.",
+        ),
+        SourceSpec(
+            id="fewsnet_ipc_zwe",
+            title="FEWS NET acute food insecurity classification, Zimbabwe (2019 onwards)",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="ipcphase",
+            fewsnet_params={"country_code": "ZW", "start_date": "2019-01-01"},
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "Public; monthly; IPC compatible area phase per livelihood zone within each "
+                "district, for the current situation (CS) and near and medium term "
+                "projections (ML1, ML2). Latest reporting month Oct 2026. Starts 2019, the "
+                "first year on IPC 3.x and on today's district boundaries."
+            ),
+        ),
+        SourceSpec(
+            id="fewsnet_prices_zwe",
+            title="FEWS NET market prices, Zimbabwe",
+            access=Access.CREDENTIAL_REQUIRED,
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "Needs a free FDW account: 1,243 records for Sep 2026 alone, but anonymous "
+                "JSON stops at 999 records and the CSV export returned 319."
+            ),
         ),
         SourceSpec(
             id="hapi",

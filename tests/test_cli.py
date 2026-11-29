@@ -72,3 +72,24 @@ def test_build_reports_tables_and_issues(data_dir: Path) -> None:
     assert "table prices" in result.output
     assert "freshness.stale" in result.output
     assert (data_dir / "maguta.duckdb").exists()
+
+
+def test_fetch_routes_fewsnet_sources_to_fdw(data_dir: Path) -> None:
+    url = "https://fdw.fews.net/api/ipcphase/"
+    with respx.mock:
+        respx.get(url, params={"format": "json"}).respond(json={"count": 1})
+        respx.get(url, params={"format": "csv"}).respond(content=b"a,b\n1,2\n")
+        result = runner.invoke(app, ["fetch", "fewsnet_ipc_zwe"])
+    assert result.exit_code == 0, result.output
+    assert "ok    fewsnet_ipc_zwe" in result.output
+
+
+def test_fetch_skips_incomplete_fewsnet_export(data_dir: Path) -> None:
+    url = "https://fdw.fews.net/api/ipcphase/"
+    with respx.mock:
+        respx.get(url, params={"format": "json"}).respond(json={"count": 9})
+        respx.get(url, params={"format": "csv"}).respond(content=b"a,b\n1,2\n")
+        result = runner.invoke(app, ["fetch", "fewsnet_ipc_zwe"])
+    assert result.exit_code == 1
+    assert "1 of 9 records" in result.output
+    assert list((data_dir / "snapshots" / "manifests").glob("*.json")) == []

@@ -7,12 +7,15 @@ from typing import Annotated
 import typer
 
 from maguta.config import get_settings
-from maguta.core.snapshot import SnapshotStore
-from maguta.ingest.fetch import SourceNotFetchableError, fetch_hdx
+from maguta.core.snapshot import SnapshotManifest, SnapshotStore
+from maguta.ingest.fetch import SourceNotFetchableError, fetch_fewsnet, fetch_hdx
+from maguta.ingest.fewsnet import FewsNetClient, IncompleteExportError
 from maguta.ingest.hdx import HdxClient
 from maguta.ingest.http import build_client
-from maguta.ingest.sources import SOURCES, Access, get_source
+from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.warehouse import build_warehouse
+
+_PUBLIC = frozenset({Access.HDX, Access.FEWS_NET})
 
 app = typer.Typer(
     help="Maguta: food security intelligence that can be audited.", no_args_is_help=True
@@ -29,21 +32,28 @@ def sources() -> None:
 @app.command()
 def fetch(
     source_ids: Annotated[
-        list[str] | None, typer.Argument(help="Source ids; default: all HDX sources.")
+        list[str] | None, typer.Argument(help="Source ids; default: every public source.")
     ] = None,
 ) -> None:
     """Fetch sources into the content addressed snapshot store."""
     settings = get_settings()
     store = SnapshotStore(settings.data_dir / "snapshots")
-    ids = source_ids or [s.id for s in SOURCES.values() if s.access is Access.HDX]
+    ids = source_ids or [s.id for s in SOURCES.values() if s.access in _PUBLIC]
     failures = 0
     with build_client(settings) as client:
         hdx = HdxClient(client, settings.hdx_base_url)
+        fews = FewsNetClient(client, settings.fewsnet_base_url)
+
+        def fetch_one(spec: SourceSpec) -> SnapshotManifest:
+            if spec.access is Access.FEWS_NET:
+                return fetch_fewsnet(spec, fews, store)
+            return fetch_hdx(spec, hdx, store)
+
         for source_id in ids:
             spec = get_source(source_id)
             try:
-                manifest = fetch_hdx(spec, hdx, store)
-            except SourceNotFetchableError as exc:
+                manifest = fetch_one(spec)
+            except (SourceNotFetchableError, IncompleteExportError) as exc:
                 failures += 1
                 typer.secho(f"skip  {source_id}: {exc}", fg=typer.colors.YELLOW, err=True)
                 continue

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     use_system_trust_store: bool = False
 
     hdx_base_url: str = "https://data.humdata.org"
+    fewsnet_base_url: str = "https://fdw.fews.net/api"
     worldbank_base_url: str = "https://api.worldbank.org/v2"
 
     hapi_app_identifier: SecretStr | None = None
