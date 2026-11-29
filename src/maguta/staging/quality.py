@@ -104,3 +104,27 @@ def staleness_issue(
             ),
         )
     ]
+
+
+def fewsnet_scope_issues(classification: pd.DataFrame) -> list[QualityIssue]:
+    """Rows outside livelihood zones: parks without a phase, and the national household row.
+
+    Kept for completeness, but they must not be averaged with district classifications.
+    """
+    others = classification[classification["unit_type"] != "fsc_admin_lhz"]
+    if others.empty:
+        return []
+    counts = others["unit_type"].value_counts().sort_index()
+    breakdown = ", ".join(f"{unit} {n:,}" for unit, n in counts.items())
+    return [
+        QualityIssue(
+            source_id="fewsnet_ipc_zwe",
+            check_id="fewsnet.non_zone_units",
+            severity=Severity.INFO,
+            affected_rows=len(others),
+            detail=(
+                f"Units that are not livelihood zones ({breakdown}); "
+                "exclude them from district maps."
+            ),
+        )
+    ]

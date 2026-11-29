@@ -25,6 +25,7 @@ def test_build_creates_all_tables_with_lineage(tmp_path: Path) -> None:
         "prices": 4,
         "rainfall": 2,
         "ipc": 14,
+        "fewsnet_ipc": 5,
     }
     with duckdb.connect(str(db), read_only=True) as con:
         lineage = con.execute(
@@ -35,6 +36,7 @@ def test_build_creates_all_tables_with_lineage(tmp_path: Path) -> None:
         checks = {row[0] for row in con.execute("SELECT check_id FROM quality_issues").fetchall()}
     assert "freshness.stale" in checks  # IPC fixture is from 2020
     assert "admin.missing_location" in checks
+    assert "fewsnet.non_zone_units" in checks
 
 
 def test_build_is_all_or_nothing(tmp_path: Path) -> None:

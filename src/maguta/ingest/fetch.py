@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
+from maguta.ingest.fewsnet import FewsNetClient
 from maguta.ingest.hdx import HdxClient, HdxError
 from maguta.ingest.sources import Access, SourceSpec
 
@@ -34,4 +35,23 @@ def fetch_hdx(spec: SourceSpec, hdx: HdxClient, store: SnapshotStore) -> Snapsho
         suffix=spec.suffix,
         media_type=response.headers.get("content-type"),
         licence=dataset.licence,
+    )
+
+
+FEWS_NET_LICENCE = "FEWS NET public data (FDW data_usage_policy: Public)"
+
+
+def fetch_fewsnet(spec: SourceSpec, fews: FewsNetClient, store: SnapshotStore) -> SnapshotManifest:
+    """Export a FEWS NET query as CSV, verify it is complete, and store it as a snapshot."""
+    if spec.access is not Access.FEWS_NET or spec.fewsnet_endpoint is None:
+        msg = f"{spec.id} is not a public FEWS NET source"
+        raise SourceNotFetchableError(msg)
+    response = fews.export_csv(spec.fewsnet_endpoint, spec.fewsnet_params)
+    return store.put(
+        response.content,
+        source_id=spec.id,
+        url=str(response.url),
+        suffix=spec.suffix,
+        media_type=response.headers.get("content-type"),
+        licence=FEWS_NET_LICENCE,
     )

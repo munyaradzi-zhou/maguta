@@ -5,21 +5,31 @@ import pandas as pd
 import pandera.errors
 import pytest
 
-from maguta.staging.gazetteer import Gazetteer, UnresolvedNameError, normalise
+from maguta.staging.gazetteer import FEWS_NET_ADMIN2, Gazetteer, UnresolvedNameError, normalise
 from maguta.staging.parsers import (
     parse_cod_admin,
+    parse_fewsnet_ipc,
     parse_ipc,
     parse_rainfall,
     parse_wfp_markets,
     parse_wfp_prices,
 )
-from maguta.staging.quality import Severity, ipc_phase_issues, staleness_issue
+from maguta.staging.quality import (
+    Severity,
+    fewsnet_scope_issues,
+    ipc_phase_issues,
+    staleness_issue,
+)
+from maguta.staging.schemas import FewsNetIpcSchema
 from maguta.staging.units import StandardUnit, parse_unit
 from tests.staging_fixtures import (
+    FEWSNET_IPC_CSV,
+    FEWSNET_ROWS,
     IPC_CSV,
     MARKETS_CSV,
     PRICES_CSV,
     RAINFALL_CSV,
+    fewsnet_csv,
     write_cod_workbook,
     write_text,
 )
@@ -193,3 +203,104 @@ def test_staleness() -> None:
     issue = staleness_issue("s", date(2026, 5, 15), date(2026, 11, 29), 62)[0]
     assert issue.check_id == "freshness.stale"
     assert "198 days" in issue.detail
+
+
+# ---------- FEWS NET classification ----------
+@pytest.fixture
+def fews_gazetteer(tmp_path: Path) -> Gazetteer:
+    admin1, admin2 = parse_cod_admin(write_cod_workbook(tmp_path / "cod.xlsx"))
+    return Gazetteer(admin1, admin2, admin2_aliases=FEWS_NET_ADMIN2)
+
+
+def test_crosswalk_is_scoped_by_province(fews_gazetteer: Gazetteer, gazetteer: Gazetteer) -> None:
+    assert fews_gazetteer.admin2("Midlands", "Gweru Rural") == "ZW1802"
+    assert fews_gazetteer.admin2("Harare", "Harare Urban") == "ZW1901"
+    with pytest.raises(UnresolvedNameError, match="Gweru Rural"):
+        fews_gazetteer.admin2("Harare", "Gweru Rural")
+    with pytest.raises(UnresolvedNameError, match="Gweru Rural"):
+        gazetteer.admin2("Midlands", "Gweru Rural")  # other sources do not get the crosswalk
+
+
+def test_crosswalk_targets_differ_from_sources() -> None:
+    assert all(name != target for (_, name), target in FEWS_NET_ADMIN2.items())
+
+
+def _parse_fews(
+    tmp_path: Path, gazetteer: Gazetteer, content: str = FEWSNET_IPC_CSV
+) -> pd.DataFrame:
+    return parse_fewsnet_ipc(write_text(tmp_path / "f.csv", content), gazetteer)
+
+
+def test_fewsnet_parses_zones_and_keeps_other_units(
+    tmp_path: Path, fews_gazetteer: Gazetteer
+) -> None:
+    table = _parse_fews(tmp_path, fews_gazetteer)
+    assert len(table) == 5  # the 2018 IPC 2.0 report is dropped
+    zones = table[table["unit_type"] == "fsc_admin_lhz"].set_index("fnid")
+    assert (
+        zones.loc["ZW2021C3180102", "zone"] == "Lusulu, Lupane and Southern Gokwe Mixed Agriculture"
+    )
+    assert zones.loc["ZW2021C3180102", "admin2_pcode"] == "ZW1802"
+    assert zones.loc["ZW2021C3190101", "admin1_pcode"] == "ZW19"
+    park = table[table["unit_type"] == "national_park"].iloc[0]
+    assert pd.isna(park["admin2_pcode"])
+    assert pd.isna(park["phase"])
+    assert table["phase"].dtype == "Int64"
+
+
+def test_fewsnet_unknown_district_stops_parse(tmp_path: Path, fews_gazetteer: Gazetteer) -> None:
+    bad = FEWSNET_IPC_CSV.replace("Harare Urban, Harare", "Atlantis Urban, Harare")
+    with pytest.raises(UnresolvedNameError, match="Atlantis Urban"):
+        _parse_fews(tmp_path, fews_gazetteer, bad)
+
+
+def test_fewsnet_rejects_unit_outside_zimbabwe(tmp_path: Path, fews_gazetteer: Gazetteer) -> None:
+    bad = FEWSNET_IPC_CSV.replace("Harare Urban, Harare, Zimbabwe", "Harare Urban, Harare, Zambia")
+    with pytest.raises(ValueError, match="unexpected FEWS NET unit names"):
+        _parse_fews(tmp_path, fews_gazetteer, bad)
+
+
+@pytest.mark.parametrize(
+    ("row", "check"),
+    [
+        ({"status": "Not Available"}, "phase_iff_collected"),
+        ({"value": "6.0"}, "in_range"),
+        ({"scenario": "ML3"}, "isin"),
+        ({"reporting_date": "2026-10-15"}, "reporting_month_starts"),
+        ({"projection_end": "2026-09-30"}, "projection_ordered"),
+        ({"classification_scale": "IPC 2.0"}, "isin"),
+    ],
+)
+def test_fewsnet_contract_rejects_bad_rows(
+    tmp_path: Path, fews_gazetteer: Gazetteer, row: dict[str, str], check: str
+) -> None:
+    first = {**FEWSNET_ROWS[0], **row}
+    with pytest.raises(pandera.errors.SchemaError, match=check):
+        _parse_fews(tmp_path, fews_gazetteer, fewsnet_csv([first, *FEWSNET_ROWS[1:]]))
+
+
+def test_fewsnet_contract_rejects_duplicate_report(
+    tmp_path: Path, fews_gazetteer: Gazetteer
+) -> None:
+    content = fewsnet_csv([*FEWSNET_ROWS, FEWSNET_ROWS[0]])
+    with pytest.raises(pandera.errors.SchemaError):
+        _parse_fews(tmp_path, fews_gazetteer, content)
+
+
+def test_fewsnet_scope_issue_counts_non_zone_units(
+    tmp_path: Path, fews_gazetteer: Gazetteer
+) -> None:
+    (issue,) = fewsnet_scope_issues(_parse_fews(tmp_path, fews_gazetteer))
+    assert issue.affected_rows == 2
+    assert "admin0 1, national_park 1" in issue.detail
+    zones_only = _parse_fews(tmp_path, fews_gazetteer, fewsnet_csv(FEWSNET_ROWS[:3]))
+    assert fewsnet_scope_issues(zones_only) == []
+
+
+def test_fewsnet_contract_requires_zones_in_districts(
+    tmp_path: Path, fews_gazetteer: Gazetteer
+) -> None:
+    table = _parse_fews(tmp_path, fews_gazetteer)
+    table.loc[table["unit_type"] == "fsc_admin_lhz", "admin2_pcode"] = None
+    with pytest.raises(pandera.errors.SchemaError, match="zones_located"):
+        FewsNetIpcSchema.validate(table)

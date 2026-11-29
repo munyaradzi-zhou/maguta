@@ -143,3 +143,59 @@ class IpcSchema(pa.DataFrameModel):
     @pa.dataframe_check
     def period_ordered(cls, df: pd.DataFrame) -> pd.Series:
         return df["period_end"] >= df["period_start"]
+
+
+FEWS_NET_SCENARIOS = ("CS", "ML1", "ML2", "ML")
+FEWS_NET_UNIT_TYPES = ("fsc_admin_lhz", "national_park", "admin0")
+FEWS_NET_SCALES = ("IPC 3.0", "IPC 3.1", "IPC Highest Household")
+FEWS_NET_STATUSES = ("Collected", "Not Available", "Not Projected")
+
+
+class FewsNetIpcSchema(pa.DataFrameModel):
+    """FEWS NET area classification: one phase per unit, scenario and report."""
+
+    reporting_month: Series[pa.DateTime]
+    scenario: Series[str] = pa.Field(isin=list(FEWS_NET_SCENARIOS))
+    projection_start: Series[pa.DateTime]
+    projection_end: Series[pa.DateTime]
+    fnid: Series[str] = pa.Field(str_matches=r"^ZW")
+    unit_type: Series[str] = pa.Field(isin=list(FEWS_NET_UNIT_TYPES))
+    zone: Series[str] = pa.Field(str_length={"min_value": 1})
+    admin1_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    admin2_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    classification_scale: Series[str] = pa.Field(isin=list(FEWS_NET_SCALES))
+    phase: Series[pd.Int64Dtype] = pa.Field(
+        nullable=True, in_range={"min_value": 1, "max_value": 5}
+    )
+    status: Series[str] = pa.Field(isin=list(FEWS_NET_STATUSES))
+    source_document: Series[str]
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = (
+            "fnid",
+            "scenario",
+            "reporting_month",
+            "projection_start",
+            "projection_end",
+            "classification_scale",
+        )
+
+    @pa.dataframe_check
+    def reporting_month_starts(cls, df: pd.DataFrame) -> pd.Series:
+        return pd.Series(df["reporting_month"].dt.day == 1)
+
+    @pa.dataframe_check
+    def projection_ordered(cls, df: pd.DataFrame) -> pd.Series:
+        return df["projection_end"] >= df["projection_start"]
+
+    @pa.dataframe_check
+    def phase_iff_collected(cls, df: pd.DataFrame) -> pd.Series:
+        """A phase is published exactly when the status says it was collected."""
+        return df["phase"].notna() == (df["status"] == "Collected")
+
+    @pa.dataframe_check
+    def zones_located(cls, df: pd.DataFrame) -> pd.Series:
+        """Livelihood zones always sit in a district; parks and national rows never do."""
+        return df["admin2_pcode"].notna() == (df["unit_type"] == "fsc_admin_lhz")
