@@ -24,6 +24,11 @@ from maguta.analytics.registry import run_analysis
 from maguta.config import get_settings
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotIntegrityError, SnapshotManifest, SnapshotStore
+from maguta.eval import bench as magutabench
+from maguta.eval.run import answers_path, read_answers
+from maguta.eval.run import report as bench_report
+from maguta.eval.run import run as run_bench
+from maguta.eval.systems import FigureIndex, Full, ModelOnly, Rag, System, all_figures
 from maguta.ingest.faostat import FaostatClient, FaostatError
 from maguta.ingest.fetch import (
     SourceNotFetchableError,
@@ -455,6 +460,106 @@ def ask(
         typer.echo(f"bundle {write_answer_bundle(answer, bundle, steps)}")
     if not answer.verified:
         raise typer.Exit(code=1)
+
+
+bench_app = typer.Typer(help="MagutaBench: generate, run and compare.", no_args_is_help=True)
+app.add_typer(bench_app, name="bench")
+BENCH_FILE = Path("eval/benchmark/magutabench_v1.json")
+BENCH_REPORTS = Path("eval/reports")
+BENCH_RETRIES = 8  # a long run meets the deployment's tokens per minute limit
+
+
+@bench_app.command("generate")
+def bench_generate(out: Annotated[Path, typer.Option(help="Bench file.")] = BENCH_FILE) -> None:
+    """Fill the question templates from the graph and the stored reports."""
+    settings = get_settings()
+    store = SnapshotStore(settings.data_dir / "snapshots")
+    frames, _ = _tables("admin1", "admin2")
+    items, _ = build_passages(store, frames["admin1"], frames["admin2"])
+    with _driver() as driver:
+        bench = magutabench.generate(driver, magutabench.recent_reports(items))
+    bench.write(out)
+    counts = ", ".join(f"{k} {v}" for k, v in bench.to_json()["counts"].items())
+    typer.echo(f"{len(bench.questions)} questions ({counts}) over {len(bench.snapshots)} snapshots")
+    typer.echo(f"wrote {out}; hand check {len(bench.hand_check)} questions")
+
+
+def _system(name: str, driver: neo4j.Driver) -> System:
+    settings = get_settings()
+    model = AzureChat(settings, max_retries=BENCH_RETRIES)
+    if name == "B0":
+        return ModelOnly(model)
+    reports = _report_index()
+    if reports is None:
+        msg = "set MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT: K and B1 search reports"
+        raise ModelNotConfiguredError(msg)
+    if name == "B1":
+        figures = FigureIndex(all_figures(driver, settings.neo4j_database), AzureEmbedder(settings))
+        return Rag(model, figures, reports)
+    server = build_server(Lookups(driver, settings.neo4j_database), reports)
+    entailer = ChatEntailer(model)
+    return Full(LookupAgent(server, model, entailer=entailer), model, entailer)
+
+
+@bench_app.command("run")
+def bench_run(
+    system: Annotated[str, typer.Argument(help="K (full), B1 (RAG) or B0 (model alone).")],
+    slice_: Annotated[str | None, typer.Option("--slice", help="Only this slice.")] = None,
+    limit: Annotated[int | None, typer.Option(help="At most this many questions.")] = None,
+    bench_file: Annotated[Path, typer.Option("--bench", help="Bench file.")] = BENCH_FILE,
+    allow_drift: Annotated[
+        bool, typer.Option(help="Run even if the graph was built from other snapshots.")
+    ] = False,
+) -> None:
+    """Ask a system every question (resuming a stopped run) and score its answers."""
+    if system not in ("K", "B1", "B0"):
+        typer.secho("system must be K, B1 or B0", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    bench = magutabench.read_bench(bench_file)
+    questions = [q for q in bench.questions if slice_ in (None, q.slice)][:limit]
+    with _driver() as driver:
+        live = magutabench.graph_snapshots(driver)
+        if live != bench.snapshots and not allow_drift:
+            typer.secho(
+                "the graph was built from other snapshots than the bench pins; "
+                "gold answers may not hold (use --allow-drift to run anyway)",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        try:
+            chosen = _system(system, driver)
+        except ModelNotConfiguredError as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+        out = answers_path(BENCH_REPORTS, bench.version, system)
+        done = run_bench(bench, chosen, out, questions, progress=typer.echo)
+    asked = [q.id for q in questions]
+    correct = sum(bool(done[i]["correct"]) for i in asked if i in done)
+    typer.echo(f"{system}: {correct}/{len(asked)} correct; answers in {out}")
+
+
+@bench_app.command("report")
+def bench_report_cmd(
+    bench_file: Annotated[Path, typer.Option("--bench", help="Bench file.")] = BENCH_FILE,
+) -> None:
+    """Compare the systems that have been run; writes the markdown report."""
+    bench = magutabench.read_bench(bench_file)
+    results = {
+        s: answers
+        for s in ("K", "B1", "B0")
+        if (answers := read_answers(answers_path(BENCH_REPORTS, bench.version, s)))
+    }
+    if not results:
+        typer.secho("no answers yet: run `maguta bench run K`", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    text = bench_report(bench, results)
+    out = BENCH_REPORTS / f"magutabench_v{bench.version.split('.')[0]}.md"
+    out.write_text(text, encoding="utf-8")
+    typer.echo(text)
+    typer.echo(f"wrote {out}")
 
 
 if __name__ == "__main__":

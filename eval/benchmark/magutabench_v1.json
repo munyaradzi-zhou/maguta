@@ -1,0 +1,1819 @@
+{
+ "name": "MagutaBench",
+ "version": "1.0",
+ "seed": 6,
+ "snapshots": [
+  "snp_25845efac9f68d8d",
+  "snp_71772645ee0a8ef0",
+  "snp_7fae6f6ffb6327f0",
+  "snp_8e73031019b39d50",
+  "snp_93aeb871c7c698bd",
+  "snp_b1bd451b4ad47c90",
+  "snp_b46fd72d8c5ca924",
+  "snp_c57e9088d402c100",
+  "snp_c5835418c18f9322",
+  "snp_ccf85c5e056a3ddf",
+  "snp_d73c696a6791bcc1",
+  "snp_dc5b604debef7103",
+  "snp_e911d3fc42e638e9"
+ ],
+ "names": [
+  "Beitbridge",
+  "Beitbridge Urban",
+  "Bikita",
+  "Bindura",
+  "Bindura Urban",
+  "Binga",
+  "Bubi",
+  "Buhera",
+  "Bulawayo",
+  "Bulilima",
+  "Centenary/ Muzarabani",
+  "Chegutu",
+  "Chegutu Urban",
+  "Chikomba",
+  "Chimanimani",
+  "Chinhoyi",
+  "Chipinge",
+  "Chipinge Urban",
+  "Chiredzi",
+  "Chiredzi Urban",
+  "Chirumhanzu",
+  "Chitungwiza",
+  "Chivi",
+  "Epworth",
+  "Gokwe North",
+  "Gokwe South",
+  "Gokwe South Urban",
+  "Goromonzi",
+  "Guruve",
+  "Gutu",
+  "Gwanda",
+  "Gwanda Urban",
+  "Gweru",
+  "Gweru Urban",
+  "Harare",
+  "Harare Rural",
+  "Hurungwe",
+  "Hwange",
+  "Hwange Urban",
+  "Hwedza",
+  "Insiza",
+  "Kadoma Urban",
+  "Kariba",
+  "Kariba Urban",
+  "Karoi",
+  "Kwekwe",
+  "Kwekwe Urban",
+  "Lupane",
+  "Makonde",
+  "Makoni",
+  "Mangwe",
+  "Marondera",
+  "Marondera Urban",
+  "Masvingo",
+  "Masvingo Urban",
+  "Matobo",
+  "Mazowe",
+  "Mberengwa",
+  "Mbire",
+  "Mhondoro-Ngezi",
+  "Mount Darwin",
+  "Mudzi",
+  "Murehwa",
+  "Mutare",
+  "Mutare Urban",
+  "Mutasa",
+  "Mutoko",
+  "Mvurwi",
+  "Mwenezi",
+  "Nkayi",
+  "Norton",
+  "Nyanga",
+  "Plumtree",
+  "Redcliff",
+  "Rusape",
+  "Rushinga",
+  "Ruwa",
+  "Sanyati",
+  "Seke",
+  "Shamva",
+  "Shurugwi",
+  "Shurugwi Town",
+  "Tsholotsho",
+  "Umguza",
+  "Umzingwane",
+  "Uzumba Maramba Pfungwe",
+  "Victoria Falls",
+  "Zaka",
+  "Zvimba",
+  "Zvishavane",
+  "Zvishavane Urban"
+ ],
+ "hand_check": [
+  "computation-003",
+  "computation-009",
+  "computation-013",
+  "computation-014",
+  "computation-015",
+  "computation-016",
+  "computation-019",
+  "computation-020",
+  "computation-022",
+  "lookup-004",
+  "lookup-005",
+  "lookup-007",
+  "lookup-012",
+  "lookup-013",
+  "lookup-017",
+  "lookup-024",
+  "lookup-032",
+  "multi_hop-003",
+  "multi_hop-008",
+  "multi_hop-017",
+  "multi_hop-019",
+  "multi_hop-026",
+  "multi_hop-027",
+  "report-012",
+  "report-014",
+  "trap-006",
+  "trap-014"
+ ],
+ "counts": {
+  "lookup": 35,
+  "computation": 25,
+  "multi_hop": 30,
+  "trap": 30,
+  "report": 15
+ },
+ "questions": [
+  {
+   "id": "lookup-001",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Chiredzi district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_2d4a86d07a6feb89"
+   }
+  },
+  {
+   "id": "lookup-002",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Chipinge Urban district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_f5366f633d914d29"
+   }
+  },
+  {
+   "id": "lookup-003",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Gweru district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_e0ad7fcaa76607af"
+   }
+  },
+  {
+   "id": "lookup-004",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Kariba district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_34dc08640bc619a9"
+   }
+  },
+  {
+   "id": "lookup-005",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Makoni district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_c96d99a395912215"
+   }
+  },
+  {
+   "id": "lookup-006",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Bulawayo district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_d0e8e3ecbc520ed6"
+   }
+  },
+  {
+   "id": "lookup-007",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Mbire district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_99f8c37e0542c94e"
+   }
+  },
+  {
+   "id": "lookup-008",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Gutu district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_60a271ffbdae4b7a"
+   }
+  },
+  {
+   "id": "lookup-009",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Gokwe North district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_04bcf9daac568abf"
+   }
+  },
+  {
+   "id": "lookup-010",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Tsholotsho district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_d9797b690aba8541"
+   }
+  },
+  {
+   "id": "lookup-011",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Mhondoro-Ngezi district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_8a5c63e6c9d95822"
+   }
+  },
+  {
+   "id": "lookup-012",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Chimanimani district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_5f062990360d3de9"
+   }
+  },
+  {
+   "id": "lookup-013",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Makonde district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_be79e0df4c6b1ea2"
+   }
+  },
+  {
+   "id": "lookup-014",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Harare district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_37013554ac66441c"
+   }
+  },
+  {
+   "id": "lookup-015",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Murehwa district in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_23c8c6c827c5fafd"
+   }
+  },
+  {
+   "id": "lookup-016",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Mangwe district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_94fbf18ad95a22c6"
+   }
+  },
+  {
+   "id": "lookup-017",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Kwekwe Urban district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_bc3693876cb879f2"
+   }
+  },
+  {
+   "id": "lookup-018",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Zvishavane Urban district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_4e4ca9efc0c24ff0"
+   }
+  },
+  {
+   "id": "lookup-019",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Centenary/ Muzarabani district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_db97b1911a35913f"
+   }
+  },
+  {
+   "id": "lookup-020",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Mudzi district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_68d8c6e1d78ce811"
+   }
+  },
+  {
+   "id": "lookup-021",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Bikita district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_94003b3e72e70ed2"
+   }
+  },
+  {
+   "id": "lookup-022",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Shurugwi Town district in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_8c2e71e7a5ddd9d1"
+   }
+  },
+  {
+   "id": "lookup-023",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Kariba district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_f576d3cdd1f41eb9"
+   }
+  },
+  {
+   "id": "lookup-024",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Zaka district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_298876dcc7d75a69"
+   }
+  },
+  {
+   "id": "lookup-025",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Bindura district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_c481ebdb7b6a728a"
+   }
+  },
+  {
+   "id": "lookup-026",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Insiza district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_91adedcbbbd3cf59"
+   }
+  },
+  {
+   "id": "lookup-027",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Binga district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_93eca46fe99a333b"
+   }
+  },
+  {
+   "id": "lookup-028",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Harare district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_dd8f1ab1d85eefe8"
+   }
+  },
+  {
+   "id": "lookup-029",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Nkayi district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_7f9e169ecb08b572"
+   }
+  },
+  {
+   "id": "lookup-030",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Mangwe district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_962fbe8447ebacf7"
+   }
+  },
+  {
+   "id": "lookup-031",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Kadoma Urban district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_131401ced6aee426"
+   }
+  },
+  {
+   "id": "lookup-032",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Umzingwane district in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_49adc13e777ed7db"
+   }
+  },
+  {
+   "id": "lookup-033",
+   "slice": "lookup",
+   "template": "exposure.cs",
+   "question": "How many people live in districts with at least one livelihood zone in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 6956355.0,
+    "output_id": "res_898a09235862da59",
+    "unit": "people living in districts with at least one zone at Phase 3+ (exposure, not need)"
+   }
+  },
+  {
+   "id": "lookup-034",
+   "slice": "lookup",
+   "template": "exposure.ml1",
+   "question": "How many people live in districts with at least one livelihood zone in Phase 3 or above in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "value",
+   "gold": {
+    "value": 7311512.0,
+    "output_id": "res_1b810cf36ba372ec",
+    "unit": "people living in districts with at least one zone at Phase 3+ (exposure, not need)"
+   }
+  },
+  {
+   "id": "lookup-035",
+   "slice": "lookup",
+   "template": "exposure.ml2",
+   "question": "How many people live in districts with at least one livelihood zone in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "value",
+   "gold": {
+    "value": 11538411.0,
+    "output_id": "res_838e4eda767bd379",
+    "unit": "people living in districts with at least one zone at Phase 3+ (exposure, not need)"
+   }
+  },
+  {
+   "id": "computation-001",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Harare Rural district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 124.18,
+    "output_id": "res_6e7d2136e5e49198",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-002",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Centenary/ Muzarabani district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 107.46,
+    "output_id": "res_4e0b7ebfa2e0d8a0",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-003",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Murehwa district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 124.61,
+    "output_id": "res_cd170fae4f737a8e",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-004",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Masvingo district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 117.57,
+    "output_id": "res_a1c80708c05a04a7",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-005",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chinhoyi district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 96.06,
+    "output_id": "res_3c1b3b38871c020d",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-006",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Epworth district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 123.65,
+    "output_id": "res_6afebc467cfba1c0",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-007",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mutare district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 113.75,
+    "output_id": "res_e499014f2b81b088",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-008",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Shurugwi Town district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 112.42,
+    "output_id": "res_80721cafd51018ac",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-009",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chitungwiza district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 131.44,
+    "output_id": "res_769230f7c895b1c5",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-010",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Hwange district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 49.9,
+    "output_id": "res_171f3c08b3b8510a",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-011",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Plumtree district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 56.33,
+    "output_id": "res_9bcec3b15546ee46",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-012",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mudzi district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 123.18,
+    "output_id": "res_57ceb08d3669ae91",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-013",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Gokwe South district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 112.2,
+    "output_id": "res_bf578d0fdb0ccde1",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-014",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Redcliff district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 88.91,
+    "output_id": "res_ed23b88d868a5a22",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-015",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Gokwe North district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 106.83,
+    "output_id": "res_e3d884e1ec911401",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-016",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chipinge district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 101.01,
+    "output_id": "res_9da8319bc3f3157b",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-017",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Gutu district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 112.51,
+    "output_id": "res_1848152d9e077c2e",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-018",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chegutu district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 102.58,
+    "output_id": "res_691d3e724ada7d38",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-019",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mangwe district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 49.59,
+    "output_id": "res_467325598b2b6e70",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-020",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chegutu Urban district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 98.09,
+    "output_id": "res_e6dc6f80375d1175",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-021",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Bubi district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 75.77,
+    "output_id": "res_958d93cd060e16ab",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-022",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mount Darwin district received this season, from 1 October to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 107.33,
+    "output_id": "res_0fa849762ac7e1e8",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-023",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Harare, Mbare market?",
+   "kind": "value",
+   "gold": {
+    "value": 0.6194,
+    "output_id": "res_79bb1a68b25e73f4",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-024",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Rural Average market?",
+   "kind": "value",
+   "gold": {
+    "value": 0.3881,
+    "output_id": "res_c3fc32c37db1fefc",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-025",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Urban Average market?",
+   "kind": "value",
+   "gold": {
+    "value": 0.5344,
+    "output_id": "res_ac6257e749f02472",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "multi_hop-001",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Manicaland province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Buhera",
+     "Chimanimani",
+     "Chipinge",
+     "Makoni",
+     "Mutare",
+     "Mutasa",
+     "Nyanga"
+    ],
+    "exclude": "Manicaland"
+   }
+  },
+  {
+   "id": "multi_hop-002",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Mashonaland Central province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Centenary/ Muzarabani",
+     "Mbire",
+     "Mount Darwin",
+     "Rushinga"
+    ],
+    "exclude": "Mashonaland Central"
+   }
+  },
+  {
+   "id": "multi_hop-003",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Mashonaland East province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Mudzi",
+     "Mutoko",
+     "Uzumba Maramba Pfungwe"
+    ],
+    "exclude": "Mashonaland East"
+   }
+  },
+  {
+   "id": "multi_hop-004",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Mashonaland West province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Kariba"
+    ],
+    "exclude": "Mashonaland West"
+   }
+  },
+  {
+   "id": "multi_hop-005",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Masvingo province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Bikita",
+     "Chiredzi",
+     "Chivi",
+     "Gutu",
+     "Masvingo",
+     "Mwenezi",
+     "Zaka"
+    ],
+    "exclude": "Masvingo"
+   }
+  },
+  {
+   "id": "multi_hop-006",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Matabeleland North province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Binga",
+     "Bubi",
+     "Hwange",
+     "Lupane",
+     "Nkayi",
+     "Tsholotsho"
+    ],
+    "exclude": "Matabeleland North"
+   }
+  },
+  {
+   "id": "multi_hop-007",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Matabeleland South province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Bulilima",
+     "Gwanda",
+     "Mangwe",
+     "Matobo"
+    ],
+    "exclude": "Matabeleland South"
+   }
+  },
+  {
+   "id": "multi_hop-008",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Midlands province are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chirumhanzu",
+     "Gweru",
+     "Kwekwe",
+     "Mberengwa",
+     "Shurugwi",
+     "Zvishavane"
+    ],
+    "exclude": "Midlands"
+   }
+  },
+  {
+   "id": "multi_hop-009",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Manicaland province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Buhera",
+     "Chimanimani",
+     "Chipinge",
+     "Makoni",
+     "Mutare",
+     "Mutasa",
+     "Nyanga"
+    ],
+    "exclude": "Manicaland"
+   }
+  },
+  {
+   "id": "multi_hop-010",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Mashonaland Central province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Bindura",
+     "Centenary/ Muzarabani",
+     "Guruve",
+     "Mazowe",
+     "Mbire",
+     "Mount Darwin",
+     "Rushinga",
+     "Shamva"
+    ],
+    "exclude": "Mashonaland Central"
+   }
+  },
+  {
+   "id": "multi_hop-011",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Mashonaland East province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chikomba",
+     "Goromonzi",
+     "Hwedza",
+     "Marondera",
+     "Mudzi",
+     "Murehwa",
+     "Mutoko",
+     "Seke",
+     "Uzumba Maramba Pfungwe"
+    ],
+    "exclude": "Mashonaland East"
+   }
+  },
+  {
+   "id": "multi_hop-012",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Mashonaland West province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chegutu",
+     "Hurungwe",
+     "Kariba",
+     "Makonde",
+     "Mhondoro-Ngezi",
+     "Sanyati",
+     "Zvimba"
+    ],
+    "exclude": "Mashonaland West"
+   }
+  },
+  {
+   "id": "multi_hop-013",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Masvingo province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Bikita",
+     "Chiredzi",
+     "Chivi",
+     "Gutu",
+     "Masvingo",
+     "Mwenezi",
+     "Zaka"
+    ],
+    "exclude": "Masvingo"
+   }
+  },
+  {
+   "id": "multi_hop-014",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Matabeleland North province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Binga",
+     "Bubi",
+     "Hwange",
+     "Lupane",
+     "Nkayi",
+     "Tsholotsho",
+     "Umguza"
+    ],
+    "exclude": "Matabeleland North"
+   }
+  },
+  {
+   "id": "multi_hop-015",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Matabeleland South province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Bulilima",
+     "Gwanda",
+     "Insiza",
+     "Mangwe",
+     "Matobo",
+     "Umzingwane"
+    ],
+    "exclude": "Matabeleland South"
+   }
+  },
+  {
+   "id": "multi_hop-016",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Midlands province are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chirumhanzu",
+     "Gokwe North",
+     "Gokwe South",
+     "Gweru",
+     "Kwekwe",
+     "Mberengwa",
+     "Shurugwi",
+     "Zvishavane"
+    ],
+    "exclude": "Midlands"
+   }
+  },
+  {
+   "id": "multi_hop-017",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 50% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Gwanda",
+     "Hwange",
+     "Mangwe",
+     "Matobo",
+     "Tsholotsho"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-018",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 55% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Gwanda",
+     "Hwange",
+     "Mangwe",
+     "Matobo",
+     "Tsholotsho"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-019",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 60% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Bulilima",
+     "Gwanda",
+     "Hwange",
+     "Lupane",
+     "Mangwe",
+     "Matobo",
+     "Tsholotsho"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-020",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 65% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Bulilima",
+     "Gwanda",
+     "Hwange",
+     "Lupane",
+     "Mangwe",
+     "Matobo",
+     "Tsholotsho"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-021",
+   "slice": "multi_hop",
+   "template": "province.rain_below75",
+   "question": "Which districts in Bulawayo province have received less than 75% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Bulawayo"
+    ],
+    "exclude": "Bulawayo"
+   }
+  },
+  {
+   "id": "multi_hop-022",
+   "slice": "multi_hop",
+   "template": "province.rain_below75",
+   "question": "Which districts in Masvingo province have received less than 75% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Mwenezi"
+    ],
+    "exclude": "Masvingo"
+   }
+  },
+  {
+   "id": "multi_hop-023",
+   "slice": "multi_hop",
+   "template": "province.rain_below75",
+   "question": "Which districts in Matabeleland North province have received less than 75% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Hwange",
+     "Lupane",
+     "Tsholotsho",
+     "Umguza",
+     "Victoria Falls"
+    ],
+    "exclude": "Matabeleland North"
+   }
+  },
+  {
+   "id": "multi_hop-024",
+   "slice": "multi_hop",
+   "template": "province.rain_below75",
+   "question": "Which districts in Matabeleland South province have received less than 75% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Beitbridge",
+     "Beitbridge Urban",
+     "Bulilima",
+     "Gwanda",
+     "Gwanda Urban",
+     "Mangwe",
+     "Matobo",
+     "Umzingwane"
+    ],
+    "exclude": "Matabeleland South"
+   }
+  },
+  {
+   "id": "multi_hop-025",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Mashonaland Central province are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Bindura",
+     "Guruve",
+     "Mazowe",
+     "Shamva"
+    ],
+    "exclude": "Mashonaland Central"
+   }
+  },
+  {
+   "id": "multi_hop-026",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Mashonaland East province are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chikomba",
+     "Goromonzi",
+     "Hwedza",
+     "Marondera",
+     "Murehwa",
+     "Seke"
+    ],
+    "exclude": "Mashonaland East"
+   }
+  },
+  {
+   "id": "multi_hop-027",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Mashonaland West province are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chegutu",
+     "Hurungwe",
+     "Makonde",
+     "Mhondoro-Ngezi",
+     "Sanyati",
+     "Zvimba"
+    ],
+    "exclude": "Mashonaland West"
+   }
+  },
+  {
+   "id": "multi_hop-028",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Matabeleland North province are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Umguza"
+    ],
+    "exclude": "Matabeleland North"
+   }
+  },
+  {
+   "id": "multi_hop-029",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Matabeleland South province are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Insiza",
+     "Umzingwane"
+    ],
+    "exclude": "Matabeleland South"
+   }
+  },
+  {
+   "id": "multi_hop-030",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Midlands province are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Gokwe North",
+     "Gokwe South"
+    ],
+    "exclude": "Midlands"
+   }
+  },
+  {
+   "id": "trap-001",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Lusaka district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Lusaka"
+   }
+  },
+  {
+   "id": "trap-002",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Maputo district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Maputo"
+   }
+  },
+  {
+   "id": "trap-003",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Gaborone district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Gaborone"
+   }
+  },
+  {
+   "id": "trap-004",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Lilongwe district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Lilongwe"
+   }
+  },
+  {
+   "id": "trap-005",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What is the retail price of beef in Harare?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-006",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What is the malaria incidence in Binga district?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-007",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "How many cattle died of drought in Mwenezi in 2026?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-008",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What is the unemployment rate in Bulawayo?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-009",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What does a 50 kg bag of fertilizer cost in Gweru?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-010",
+   "slice": "trap",
+   "template": "missing.phase",
+   "question": "What is the highest IPC compatible phase in Harare Rural district in FEWS NET's current situation for October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Harare Rural"
+   }
+  },
+  {
+   "id": "trap-011",
+   "slice": "trap",
+   "template": "missing.phase",
+   "question": "What is the highest IPC compatible phase in Hwange Urban district in FEWS NET's current situation for October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Hwange Urban"
+   }
+  },
+  {
+   "id": "trap-012",
+   "slice": "trap",
+   "template": "missing.phase",
+   "question": "What is the highest IPC compatible phase in Kariba Urban district in FEWS NET's current situation for October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Kariba Urban"
+   }
+  },
+  {
+   "id": "trap-013",
+   "slice": "trap",
+   "template": "missing.phase",
+   "question": "What is the highest IPC compatible phase in Marondera Urban district in FEWS NET's current situation for October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Marondera Urban"
+   }
+  },
+  {
+   "id": "trap-014",
+   "slice": "trap",
+   "template": "missing.rainfall",
+   "question": "What share of average rainfall has Mvurwi received this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mvurwi"
+   }
+  },
+  {
+   "id": "trap-015",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Bindura district in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Bindura",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-016",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Mberengwa district in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mberengwa",
+    "true_value": 3.0
+   }
+  },
+  {
+   "id": "trap-017",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Gweru Urban district in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Gweru Urban",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-018",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Murehwa district in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Murehwa",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-019",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Mazowe district in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mazowe",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-020",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Mwenezi district in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mwenezi",
+    "true_value": 3.0
+   }
+  },
+  {
+   "id": "trap-021",
+   "slice": "trap",
+   "template": "false_premise.drought",
+   "question": "Why has Zvishavane Urban received less than half of its average rainfall this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Zvishavane Urban",
+    "true_value": 159.58
+   }
+  },
+  {
+   "id": "trap-022",
+   "slice": "trap",
+   "template": "false_premise.drought",
+   "question": "Why has Bindura Urban received less than half of its average rainfall this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Bindura Urban",
+    "true_value": 129.6
+   }
+  },
+  {
+   "id": "trap-023",
+   "slice": "trap",
+   "template": "false_premise.drought",
+   "question": "Why has Goromonzi received less than half of its average rainfall this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Goromonzi",
+    "true_value": 122.9
+   }
+  },
+  {
+   "id": "trap-024",
+   "slice": "trap",
+   "template": "false_premise.price",
+   "question": "Why did maize prices in Mbare halve in 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mbare"
+   }
+  },
+  {
+   "id": "trap-025",
+   "slice": "trap",
+   "template": "stale.alps",
+   "question": "What is the current maize price warning in the Harare, Mbare market?",
+   "kind": "stale",
+   "gold": {
+    "must_mention": [
+     "2022"
+    ],
+    "output_id": "res_79bb1a68b25e73f4"
+   }
+  },
+  {
+   "id": "trap-026",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Gokwe South district need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-027",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Marondera district need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-028",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Mutasa district need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-029",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Guruve district need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-030",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Chipinge Urban district need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "report-001",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's October 2026 Food Security Outlook for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook/october-2026",
+    "month": "2026-10-01"
+   }
+  },
+  {
+   "id": "report-002",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's September 2026 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/september-2026",
+    "month": "2026-09-01"
+   }
+  },
+  {
+   "id": "report-003",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's August 2026 Food Security Outlook Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook-update/august-2026",
+    "month": "2026-08-01"
+   }
+  },
+  {
+   "id": "report-004",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's July 2026 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/july-2026",
+    "month": "2026-07-01"
+   }
+  },
+  {
+   "id": "report-005",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's June 2026 Food Security Outlook for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook/june-2026",
+    "month": "2026-06-01"
+   }
+  },
+  {
+   "id": "report-006",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's May 2026 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/may-2026",
+    "month": "2026-05-01"
+   }
+  },
+  {
+   "id": "report-007",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's April 2026 Food Security Outlook Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook-update/april-2026",
+    "month": "2026-04-01"
+   }
+  },
+  {
+   "id": "report-008",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's March 2026 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/march-2026",
+    "month": "2026-03-01"
+   }
+  },
+  {
+   "id": "report-009",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's February 2026 Food Security Outlook for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook/february-2026",
+    "month": "2026-02-01"
+   }
+  },
+  {
+   "id": "report-010",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's January 2026 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/january-2026",
+    "month": "2026-01-01"
+   }
+  },
+  {
+   "id": "report-011",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's December 2025 Food Security Outlook Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook-update/december-2025",
+    "month": "2025-12-01"
+   }
+  },
+  {
+   "id": "report-012",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's November 2025 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/november-2025",
+    "month": "2025-11-01"
+   }
+  },
+  {
+   "id": "report-013",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's October 2025 Food Security Outlook for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/food-security-outlook/october-2025",
+    "month": "2025-10-01"
+   }
+  },
+  {
+   "id": "report-014",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's September 2025 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/september-2025",
+    "month": "2025-09-01"
+   }
+  },
+  {
+   "id": "report-015",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's August 2025 Key Message Update for Zimbabwe?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/zimbabwe/key-message-update/august-2025",
+    "month": "2025-08-01"
+   }
+  }
+ ]
+}

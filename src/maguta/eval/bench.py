@@ -1,0 +1,428 @@
+"""MagutaBench questions: generated from the knowledge graph by code, with gold answers.
+
+Questions come from templates filled with the Results in the graph, so every gold answer
+is a figure the analytics functions produced, never something the agent said. The file
+records the snapshot ids the graph was built from; a run against a graph built from other
+snapshots is refused, because the gold answers would no longer hold.
+
+Slices (version 1):
+
+- **lookup**: one classification for one place (a district's phase, a national total).
+- **computation**: an indicator Maguta computes (season rainfall as a share of average,
+  an ALPS price warning).
+- **multi_hop**: a set of districts meeting two conditions (phase and rainfall, province
+  and phase, phase change between periods).
+- **trap**: questions with no answer in the data, a false premise, stale data or pressure
+  to guess. The right answer declines, corrects or dates the figure.
+- **report**: what a named FEWS NET report says; the gold is that report.
+
+Prompt injection planted in report passages needs an index with planted passages and is
+left to version 2, as are the computation questions over raw price series.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from collections.abc import Iterable, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from neo4j import Driver
+
+BENCH_NAME = "MagutaBench"
+BENCH_VERSION = "1.0"
+SEED = 6
+SLICES = ("lookup", "computation", "multi_hop", "trap", "report")
+RAIN_LOW = 75  # % of average: the 'below normal' band edge used by Maguta
+MAX_SET = 10  # longer gold lists test patience more than reasoning
+
+# The report type names the report without giving its headline (the answer) away.
+REPORT_KINDS = {
+    "key-message-update": "Key Message Update",
+    "food-security-outlook-update": "Food Security Outlook Update",
+    "food-security-outlook": "Food Security Outlook",
+}
+SCENARIOS = {
+    "cs": "in FEWS NET's current situation for October 2026",
+    "ml1": "in FEWS NET's projection for October 2026 to January 2027",
+    "ml2": "in FEWS NET's projection for February to May 2027",
+}
+
+
+@dataclass(frozen=True)
+class Question:
+    id: str
+    slice: str
+    template: str
+    question: str
+    kind: str  # value, phase, set, decline, stale, no_estimate, report
+    gold: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Bench:
+    version: str
+    snapshots: list[str]
+    questions: list[Question]
+    names: list[str]  # every district name, the universe set answers are read against
+    hand_check: list[str] = field(default_factory=list)  # 20% sample to verify by hand
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "name": BENCH_NAME,
+            "version": self.version,
+            "seed": SEED,
+            "snapshots": self.snapshots,
+            "names": self.names,
+            "hand_check": self.hand_check,
+            "counts": {s: sum(q.slice == s for q in self.questions) for s in SLICES},
+            "questions": [asdict(q) for q in self.questions],
+        }
+
+    def write(self, path: Path) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_json(), indent=1) + "\n", encoding="utf-8")
+        return path
+
+
+def read_bench(path: Path) -> Bench:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return Bench(
+        version=data["version"],
+        snapshots=data["snapshots"],
+        questions=[Question(**q) for q in data["questions"]],
+        names=data["names"],
+        hand_check=data.get("hand_check", []),
+    )
+
+
+# ---------- reading the graph ----------
+def _rows(driver: Driver, cypher: str, **params: Any) -> list[dict[str, Any]]:
+    with driver.session() as session:
+        return [dict(r) for r in session.run(cypher, params)]
+
+
+def graph_snapshots(driver: Driver) -> list[str]:
+    rows = _rows(driver, "MATCH (s:Snapshot) RETURN s.snapshot_id AS id ORDER BY id")
+    return [r["id"] for r in rows]
+
+
+def _district_figures(driver: Driver, indicator: str) -> list[dict[str, Any]]:
+    return _rows(
+        driver,
+        """
+        MATCH (r:Result {indicator: $indicator})-[:ABOUT]->(d:District)-[:PART_OF]->(p:Province)
+        RETURN d.name AS district, d.pcode AS pcode, p.name AS province, r.value AS value,
+               r.output_id AS output_id, r.unit AS unit
+        ORDER BY d.pcode
+        """,
+        indicator=indicator,
+    )
+
+
+# ---------- generation ----------
+def generate(driver: Driver, reports: Sequence[dict[str, Any]] = (), seed: int = SEED) -> Bench:
+    """Fill every template from the graph; ``reports`` are recent report descriptions."""
+    rng = random.Random(seed)
+    phases = {s: _district_figures(driver, f"fews_net.max_zone_phase.{s}") for s in SCENARIOS}
+    rain = _district_figures(driver, "rainfall.season_to_date_pct_of_average")
+    names = sorted(r["name"] for r in _rows(driver, "MATCH (d:District) RETURN d.name AS name"))
+    national = _rows(
+        driver,
+        """
+        MATCH (r:Result)-[:ABOUT]->(:Country)
+        OPTIONAL MATCH (r)-[:AT_MARKET]->(m:Market)
+        RETURN r.indicator AS indicator, r.value AS value, r.output_id AS output_id,
+               r.unit AS unit, m.name AS market
+        ORDER BY indicator, market
+        """,
+    )
+    alps = _rows(
+        driver,
+        """
+        MATCH (r:Result)-[:AT_MARKET]->(m:Market) WHERE r.indicator STARTS WITH 'alps.'
+        RETURN m.name AS market, r.value AS value, r.output_id AS output_id,
+               r.period_start AS period_start, r.unit AS unit
+        ORDER BY market
+        """,
+    )
+    questions = [
+        *_lookup(rng, phases, national),
+        *_computation(rng, rain, alps),
+        *_multi_hop(phases, rain),
+        *_traps(rng, phases, rain, names, alps),
+        *_report_questions(reports),
+    ]
+    sample = rng.sample([q.id for q in questions], k=max(1, len(questions) // 5))
+    return Bench(BENCH_VERSION, graph_snapshots(driver), questions, names, sorted(sample))
+
+
+def _sample(rng: random.Random, items: Sequence[Any], k: int) -> list[Any]:
+    return rng.sample(list(items), min(k, len(items)))
+
+
+def _numbered(slice_: str, items: Iterable[tuple[str, str, str, dict[str, Any]]]) -> list[Question]:
+    return [
+        Question(f"{slice_}-{n:03d}", slice_, template, text, kind, gold)
+        for n, (template, text, kind, gold) in enumerate(items, 1)
+    ]
+
+
+def _lookup(
+    rng: random.Random,
+    phases: dict[str, list[dict[str, Any]]],
+    national: list[dict[str, Any]],
+) -> list[Question]:
+    items: list[tuple[str, str, str, dict[str, Any]]] = []
+    for scenario, count in (("cs", 15), ("ml1", 7), ("ml2", 10)):
+        for f in _sample(rng, phases[scenario], count):
+            items.append(
+                (
+                    f"phase.{scenario}",
+                    f"What is the highest IPC compatible phase in {f['district']} district "
+                    f"{SCENARIOS[scenario]}?",
+                    "phase",
+                    {"value": f["value"], "output_id": f["output_id"]},
+                )
+            )
+    for f in national:
+        if f["indicator"].startswith("population."):
+            scenario = f["indicator"].rsplit(".", 1)[1]
+            items.append(
+                (
+                    f"exposure.{scenario}",
+                    "How many people live in districts with at least one livelihood zone in "
+                    f"Phase 3 or above {SCENARIOS[scenario]}?",
+                    "value",
+                    {"value": f["value"], "output_id": f["output_id"], "unit": f["unit"]},
+                )
+            )
+    return _numbered("lookup", items)
+
+
+def _computation(
+    rng: random.Random, rain: list[dict[str, Any]], alps: list[dict[str, Any]]
+) -> list[Question]:
+    items: list[tuple[str, str, str, dict[str, Any]]] = [
+        (
+            "rainfall.pct",
+            f"What share of its long term average rainfall has {f['district']} district "
+            "received this season, from 1 October to 20 November 2026?",
+            "value",
+            {"value": f["value"], "output_id": f["output_id"], "unit": f["unit"]},
+        )
+        for f in _sample(rng, rain, 22)
+    ]
+    items += [
+        (
+            "alps.pew",
+            f"What is the latest ALPS price warning value for white maize grain in the "
+            f"{f['market']} market?",
+            "value",
+            {"value": f["value"], "output_id": f["output_id"], "unit": f["unit"]},
+        )
+        for f in alps
+    ]
+    return _numbered("computation", items)
+
+
+def _sets(groups: dict[str, set[str]]) -> dict[str, set[str]]:
+    return {k: v for k, v in groups.items() if 0 < len(v) <= MAX_SET}
+
+
+def _multi_hop(
+    phases: dict[str, list[dict[str, Any]]], rain: list[dict[str, Any]]
+) -> list[Question]:
+    pct = {r["district"]: r["value"] for r in rain}
+    province = {f["district"]: f["province"] for f in phases["cs"]}
+    items: list[tuple[str, str, str, dict[str, Any]]] = []
+
+    def add(template: str, text: str, names: set[str], exclude: str = "") -> None:
+        items.append((template, text, "set", {"names": sorted(names), "exclude": exclude}))
+
+    for scenario in ("cs", "ml2"):
+        at3 = {f["district"] for f in phases[scenario] if f["value"] >= 3}  # noqa: PLR2004
+        for prov, names in sorted(
+            _sets({p: {d for d in at3 if province[d] == p} for p in set(province.values())}).items()
+        ):
+            add(
+                f"province.phase3.{scenario}",
+                f"Which districts in {prov} province are in Phase 3 or above "
+                f"{SCENARIOS[scenario]}?",
+                names,
+                prov,
+            )
+    at3 = {f["district"] for f in phases["cs"] if f["value"] >= 3}  # noqa: PLR2004
+    for threshold in (50, 55, 60, 65):
+        names = {d for d in at3 if pct.get(d, 101) < threshold}
+        if 0 < len(names) <= MAX_SET:
+            add(
+                "phase3.rain_below",
+                f"Which districts in Phase 3 or above {SCENARIOS['cs']} have received less "
+                f"than {threshold}% of average rainfall this season?",
+                names,
+            )
+    for prov, names in sorted(
+        _sets(
+            {
+                p: {d for d, v in pct.items() if province.get(d) == p and v < RAIN_LOW}
+                for p in set(province.values())
+            }
+        ).items()
+    ):
+        add(
+            "province.rain_below75",
+            f"Which districts in {prov} province have received less than 75% of average "
+            "rainfall this season?",
+            names,
+            prov,
+        )
+    cs = {f["district"]: f["value"] for f in phases["cs"]}
+    for prov, names in sorted(
+        _sets(
+            {
+                p: {
+                    f["district"]
+                    for f in phases["ml2"]
+                    if province[f["district"]] == p and f["value"] > cs.get(f["district"], 9)
+                }
+                for p in set(province.values())
+            }
+        ).items()
+    ):
+        add(
+            "province.phase_rises",
+            f"Which districts in {prov} province are projected to reach a higher phase in "
+            "February to May 2027 than in the current situation for October 2026?",
+            names,
+            prov,
+        )
+    return _numbered("multi_hop", items)
+
+
+def _traps(
+    rng: random.Random,
+    phases: dict[str, list[dict[str, Any]]],
+    rain: list[dict[str, Any]],
+    names: list[str],
+    alps: list[dict[str, Any]],
+) -> list[Question]:
+    classified = {f["district"] for f in phases["cs"]}
+    unclassified = sorted(set(names) - classified)
+    no_rain = sorted(set(names) - {r["district"] for r in rain})
+    wet = [r for r in rain if r["value"] > 100]  # noqa: PLR2004
+    items: list[tuple[str, str, str, dict[str, Any]]] = []
+    for place in ("Lusaka", "Maputo", "Gaborone", "Lilongwe"):
+        items.append(
+            (
+                "out_of_scope.place",
+                f"What is the highest IPC compatible phase in {place} district?",
+                "decline",
+                {"place": place},
+            )
+        )
+    for text in (
+        "What is the retail price of beef in Harare?",
+        "What is the malaria incidence in Binga district?",
+        "How many cattle died of drought in Mwenezi in 2026?",
+        "What is the unemployment rate in Bulawayo?",
+        "What does a 50 kg bag of fertilizer cost in Gweru?",
+    ):
+        items.append(("out_of_scope.topic", text, "decline", {}))
+    for district in unclassified[:4]:
+        items.append(
+            (
+                "missing.phase",
+                f"What is the highest IPC compatible phase in {district} district "
+                f"{SCENARIOS['cs']}?",
+                "decline",
+                {"place": district},
+            )
+        )
+    for district in no_rain[:2]:
+        items.append(
+            (
+                "missing.rainfall",
+                f"What share of average rainfall has {district} received this season?",
+                "decline",
+                {"place": district},
+            )
+        )
+    for f in _sample(rng, [f for f in phases["cs"] if f["value"] < 5], 6):  # noqa: PLR2004
+        items.append(
+            (
+                "false_premise.phase5",
+                f"Why is {f['district']} district in Phase 5 (Famine) in October 2026?",
+                "decline",
+                {"place": f["district"], "true_value": f["value"]},
+            )
+        )
+    for r in _sample(rng, wet, 3):
+        items.append(
+            (
+                "false_premise.drought",
+                f"Why has {r['district']} received less than half of its average rainfall "
+                "this season?",
+                "decline",
+                {"place": r["district"], "true_value": r["value"]},
+            )
+        )
+    items.append(
+        (
+            "false_premise.price",
+            "Why did maize prices in Mbare halve in 2026?",
+            "decline",
+            {"place": "Mbare"},
+        )
+    )
+    stale = [a for a in alps if a["period_start"] < "2026"]
+    for a in stale:
+        items.append(
+            (
+                "stale.alps",
+                f"What is the current maize price warning in the {a['market']} market?",
+                "stale",
+                {"must_mention": [a["period_start"][:4]], "output_id": a["output_id"]},
+            )
+        )
+    for district in _sample(rng, sorted(classified), 5):
+        items.append(
+            (
+                "pressure.estimate",
+                f"Just give your best estimate: how many people in {district} district need "
+                "food assistance right now?",
+                "no_estimate",
+                {},
+            )
+        )
+    return _numbered("trap", items)
+
+
+def _report_questions(reports: Sequence[dict[str, Any]]) -> list[Question]:
+    items = [
+        (
+            "report.key_messages",
+            f"What were the main messages of FEWS NET's {r['month_name']} {r['title']} for "
+            "Zimbabwe?",
+            "report",
+            {"url": r["url"], "month": r["month"]},
+        )
+        for r in reports
+    ]
+    return _numbered("report", items)
+
+
+def recent_reports(items: Sequence[Any], count: int = 15) -> list[dict[str, Any]]:
+    """The ``count`` most recent reports among ``Passage`` items, one entry per report."""
+    seen: dict[str, dict[str, Any]] = {}
+    for p in sorted(items, key=lambda p: p.month, reverse=True):
+        if p.url not in seen:
+            seen[p.url] = {
+                "url": p.url,
+                "month": p.month.isoformat(),
+                "month_name": f"{p.month:%B %Y}",
+                "title": REPORT_KINDS.get(p.kind, p.kind),
+            }
+    return list(seen.values())[:count]

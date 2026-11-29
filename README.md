@@ -68,9 +68,24 @@ flowchart LR
   B1 & B3 & B4 & D2 & D4 -.-> P
 ```
 
-## Evaluation (planned)
+## Evaluation
 
-Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark of about 150 questions with gold answers computed from a pinned data snapshot. It covers lookups, multi hop and temporal questions, computations, trap questions (missing, stale, false premise, out of scope) and French and Portuguese questions.
+Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark with gold answers computed from a pinned data snapshot. Version 1 has 135 questions: lookups, computations, multi hop questions, traps (missing data, stale data, false premise, out of scope, pressure to guess) and report grounded questions. French and Portuguese questions come in version 2.
+
+First results (29 November 2026, Azure OpenAI gpt-4.1-mini for all systems; full report in [eval/reports/magutabench_v1.md](eval/reports/magutabench_v1.md)):
+
+| Slice | n | K full | B1 (RAG) | B0 (model alone) |
+|---|---|---|---|---|
+| Lookup | 35 | 89% | 100% | 71% |
+| Computation | 25 | 88% | 100% | 0% |
+| Multi hop | 30 | 30% | 0% | 7% |
+| Trap | 30 | 93% | 53% | 13% |
+| Report grounded | 15 | 47% | 53% | 0% |
+| **All** | 135 | **72%** | 62% | 23% |
+
+K is ahead of B0 by a wide margin (McNemar p < 0.001) and ahead of B1 by a margin that is only just significant (p = 0.041), after one revision of the scoring rules that is recorded in the report together with the earlier figures (65%, 62%, 23%; p = 0.61 against B1). Where K is ahead is where the design is meant to help: it declines or corrects 93% of trap questions, where retrieval augmented generation invents an answer half the time. Where it is behind, the answers show why: it sometimes picks the wrong projection period, lists districts that do not meet the condition, and refuses report summaries it cannot verify sentence by sentence. Those are the next things to fix, and the benchmark will show whether the fixes work.
+
+Targets:
 
 | Metric | Target |
 |---|---|
@@ -158,6 +173,20 @@ The freshness gate gives each source a maximum age (prices and ALPS 3 months, ra
 ### Report search
 
 FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored as snapshots like every other source, then split into passages (whole paragraphs within one section, about 180 words) that keep their report, month, section and the places they name. `maguta index` embeds them with Azure OpenAI `text-embedding-3-large` (1,024 dimensions) and indexes them in Qdrant with a sparse BM25 vector as well; `search_reports` fuses the two rankings with reciprocal rank fusion and can filter by place (a district also matches its province) and month. Passages are cited by `psg_` id, and the verifier refuses any quotation that is not word for word in a passage a tool returned. Report text is FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); Maguta is not endorsed by FEWS NET.
+
+### MagutaBench
+
+`maguta bench generate` fills question templates from the knowledge graph and the stored reports and writes [eval/benchmark/magutabench_v1.json](eval/benchmark/magutabench_v1.json). Gold answers are the Results the analytics functions produced, never something an agent said, and the file pins the snapshot ids the graph was built from: a run against a graph built from other snapshots is refused. Version 1 holds 135 questions: lookup 35, computation 25, multi hop 30, trap 30 (out of scope places and topics, districts without data, false premises, stale data, pressure to guess) and report grounded 15. A random fifth is listed for checking by hand. Prompt injection planted in report passages, and computations over raw price series, are left to version 2.
+
+`maguta bench run K|B1|B0` asks every question and scores it with fixed rules ([`maguta.eval.score`](src/maguta/eval/score.py)), appending one line per answer to `eval/reports/`, so a stopped run resumes. `maguta bench report` scores the stored answers again under the current rules and writes the comparison: accuracy per slice, exact McNemar tests of K against each baseline, refusal recall, false refusals, claims checked, tokens and latency.
+
+| System | What it is |
+|---|---|
+| K full | planner, MCP tools, claim ledger with entailment, outcome policy |
+| B1 | retrieval over every figure row (embedded as text) and report passages, one model call, no verifier |
+| B0 | the same model with no tools and no data |
+
+All three use the same Azure OpenAI deployment at temperature 0.
 
 ### MCP tools
 
