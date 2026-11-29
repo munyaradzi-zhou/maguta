@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
+import duckdb
 import httpx
 import typer
 
+from maguta.analytics.alps import alps_by_market, latest_results, monthly_usd_prices
 from maguta.config import get_settings
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
 from maguta.ingest.faostat import FaostatClient, FaostatError
@@ -23,6 +25,9 @@ from maguta.ingest.http import build_client
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.warehouse import build_warehouse
+
+# An ALPS reading this many months behind the newest one is marked stale.
+STALE_AFTER_MONTHS = 3
 
 _PUBLIC = frozenset({Access.HDX, Access.FEWS_NET, Access.WORLD_BANK, Access.FAOSTAT})
 
@@ -110,6 +115,49 @@ def build() -> None:
             fg=colour,
         )
     typer.echo(f"built {report.db_path}")
+
+
+@app.command()
+def alps(
+    product: Annotated[str, typer.Argument(help="FEWS NET product name.")] = "Maize Grain (White)",
+    unit: Annotated[str, typer.Option(help="Common unit: kg, L or ea.")] = "kg",
+) -> None:
+    """ALPS price alerts per market from FEWS NET USD prices (latest month of each market)."""
+    db = get_settings().data_dir / "maguta.duckdb"
+    with duckdb.connect(str(db), read_only=True) as con:
+        prices = con.execute("SELECT * FROM fewsnet_prices").df()
+        (snapshot,) = con.execute(
+            "SELECT DISTINCT snapshot_id FROM lineage WHERE source_id = 'fewsnet_prices_zwe'"
+        ).fetchone() or (None,)
+    if snapshot is None:
+        typer.secho("no fewsnet_prices lineage; run `maguta build`", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    markets = alps_by_market(monthly_usd_prices(prices, product, unit))
+    if not markets:
+        typer.secho(f"no USD prices for {product!r} per {unit}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    results = {
+        r.method.split(":", 1)[1]: r for r in latest_results(markets, product, unit, (snapshot,))
+    }
+    fitted = [row["month"] for m in markets if (row := m.latest()) is not None]
+    newest = max(fitted) if fitted else None
+    for m in markets:
+        row = m.latest()
+        if row is None:
+            typer.echo(f"{m.market[:44]:<44} not enough history: {m.reason}")
+            continue
+        result = results.get(m.fnid)
+        behind = (
+            0
+            if newest is None
+            else ((newest.year - row["month"].year) * 12 + newest.month - row["month"].month)
+        )
+        stale = f"  STALE: {behind} months behind" if behind > STALE_AFTER_MONTHS else ""
+        typer.echo(
+            f"{m.market[:44]:<44} {row['month']:%Y-%m} {row['observed']:7.3f} USD/{unit} "
+            f"expected {row['expected']:7.3f}  PEW {row['pew']:+5.2f}  {row['phase']:<7} "
+            f"{result.output_id if result else '(no location)'}{stale}"
+        )
 
 
 if __name__ == "__main__":
