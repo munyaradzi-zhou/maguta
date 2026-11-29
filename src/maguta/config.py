@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     reliefweb_appname: str | None = None
     ipc_api_key: SecretStr | None = None
 
+    # Knowledge graph (Neo4j 5). Local: `docker compose up -d neo4j`.
+    neo4j_uri: str = "bolt://localhost:7687"
+    neo4j_user: str = "neo4j"
+    neo4j_password: SecretStr | None = None
+    neo4j_database: str | None = None
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

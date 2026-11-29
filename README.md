@@ -117,10 +117,28 @@ uv run maguta alps           # ALPS price alerts per market (also: rainfall, dis
 uv run maguta districts --bundle run.json   # write a W3C PROV bundle with the figures
 uv run maguta replay run.json              # rebuild from the recorded snapshots, check every figure
 
+docker compose up -d neo4j   # knowledge graph (needs MAGUTA_NEO4J_PASSWORD in .env)
+uv run maguta graph          # rerun the analyses, write bundles, rebuild the graph
+uv run maguta mcp            # serve the lookup tools over MCP (stdio)
+
 uv run pytest                # unit tests (network calls are mocked)
 uv run mypy src tests        # strict type checking
 uv run ruff check .          # lint
 ```
+
+### MCP tools
+
+`maguta mcp` exposes five read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `districts_at_phase` and `graph_query` (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
+
+```json
+{
+  "mcpServers": {
+    "maguta": { "command": "uv", "args": ["run", "--directory", "/path/to/maguta", "maguta", "mcp"] }
+  }
+}
+```
+
+The integration tests need a throwaway Neo4j, since they wipe the graph: `docker compose --profile test up -d neo4j-test`, then set `MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688` and `MAGUTA_NEO4J_TEST_PASSWORD`. Without them those tests are skipped; CI runs them against a Neo4j service.
 
 Behind a corporate proxy or antivirus HTTPS inspection, set `MAGUTA_USE_SYSTEM_TRUST_STORE=true` so TLS is verified against the operating system's trust store.
 

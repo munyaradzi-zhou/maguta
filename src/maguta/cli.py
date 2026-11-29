@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 import httpx
+import neo4j
 import pandas as pd
 import typer
 
@@ -30,7 +31,10 @@ from maguta.ingest.hdx import HdxClient
 from maguta.ingest.http import build_client
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
+from maguta.knowledge.graph import build_payload, load_graph
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
+from maguta.tools.lookups import Lookups
+from maguta.tools.server import build_server
 from maguta.warehouse import (
     MissingSnapshotError,
     WarehouseMissingError,
@@ -278,6 +282,47 @@ def replay_command(
         typer.secho(f"unexpected {output_id}", fg=typer.colors.RED)
     if not report.ok:
         raise typer.Exit(code=1)
+
+
+def _driver() -> neo4j.Driver:
+    settings = get_settings()
+    if settings.neo4j_password is None or not settings.neo4j_password.get_secret_value():
+        typer.secho(
+            "set MAGUTA_NEO4J_PASSWORD in .env and start Neo4j: docker compose up -d neo4j",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
+    return neo4j.GraphDatabase.driver(settings.neo4j_uri, auth=auth)
+
+
+@app.command()
+def graph() -> None:
+    """Rerun the analyses, write their bundles, and rebuild the Neo4j knowledge graph."""
+    settings = get_settings()
+    store = SnapshotStore(settings.data_dir / "snapshots")
+    _tables("admin1")  # fails clearly when the warehouse has not been built
+    payload = build_payload(_db(), store, settings.data_dir / "bundles")
+    with _driver() as driver:
+        try:
+            driver.verify_connectivity()
+        except (neo4j.exceptions.ServiceUnavailable, neo4j.exceptions.AuthError) as exc:
+            typer.secho(
+                f"cannot reach Neo4j at {settings.neo4j_uri}: {exc}", fg=typer.colors.RED, err=True
+            )
+            raise typer.Exit(code=1) from exc
+        load_graph(driver, payload, settings.neo4j_database)
+    for name, n in payload.counts().items():
+        typer.echo(f"{name:<13} {n:>6}")
+    typer.echo(f"bundles in {settings.data_dir / 'bundles'}")
+
+
+@app.command()
+def mcp() -> None:
+    """Serve the Maguta lookup tools over MCP (stdio), for any MCP client."""
+    with _driver() as driver:
+        build_server(Lookups(driver, get_settings().neo4j_database)).run("stdio")
 
 
 if __name__ == "__main__":

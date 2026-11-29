@@ -1,0 +1,332 @@
+"""Knowledge graph: payload, read only Cypher, Neo4j loading, lookups and the MCP server.
+
+Tests marked ``neo4j`` need a throwaway Neo4j (they wipe it):
+
+    docker compose --profile test up -d neo4j-test
+    MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688 MAGUTA_NEO4J_TEST_PASSWORD=... uv run pytest
+
+CI runs them against a Neo4j service container.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import neo4j
+import pandas as pd
+import pytest
+from mcp.types import CallToolResult
+from typer.testing import CliRunner
+
+from maguta.analytics import alps, rainfall
+from maguta.cli import app
+from maguta.config import get_settings
+from maguta.core.result import Period, Result
+from maguta.core.snapshot import SnapshotStore
+from maguta.knowledge import query
+from maguta.knowledge.graph import (
+    _ENDS,
+    _KEYS,
+    GraphLoadError,
+    GraphPayload,
+    build_payload,
+    category,
+    fewsnet_markets,
+    load_graph,
+    market_fnid,
+)
+from maguta.knowledge.query import ReadOnlyCypherError, check_read_only, run_read_only
+from maguta.tools.lookups import Lookups
+from maguta.tools.server import build_server
+from maguta.warehouse import build_warehouse
+from tests.staging_fixtures import populate_store
+
+TEST_URI = os.environ.get("MAGUTA_NEO4J_TEST_URI")
+TEST_PASSWORD = os.environ.get("MAGUTA_NEO4J_TEST_PASSWORD", "")
+needs_neo4j = pytest.mark.skipif(TEST_URI is None, reason="MAGUTA_NEO4J_TEST_URI not set")
+
+
+def _result(**overrides: Any) -> Result:
+    fields: dict[str, Any] = {
+        "indicator": "alps.maize_grain_white",
+        "value": 0.5,
+        "unit": "u",
+        "period": Period(start=date(2026, 10, 1), end=date(2026, 10, 31)),
+        "location": "ZW",
+        "method": f"{alps.METHOD}:ZW0000M127",
+        "inputs": ("snp_1",),
+    }
+    return Result.model_validate({**fields, **overrides})
+
+
+@pytest.fixture
+def built(tmp_path: Path) -> tuple[SnapshotStore, Path]:
+    store = populate_store(tmp_path / "data")
+    db = tmp_path / "data" / "maguta.duckdb"
+    build_warehouse(store, db)
+    return store, db
+
+
+@pytest.fixture
+def payload(built: tuple[SnapshotStore, Path], tmp_path: Path) -> GraphPayload:
+    store, db = built
+    return build_payload(db, store, tmp_path / "bundles")
+
+
+# ---------- payload ----------
+def test_category_reads_each_method() -> None:
+    assert category(_result(value=1.5)) == alps.classify(1.5).value
+    assert category(_result(method=rainfall.METHOD, value=40.0)) == rainfall.band(40.0)
+    phase = _result(indicator="fews_net.max_zone_phase.cs", method="d@1", value=3.0)
+    assert category(phase) == "Phase 3"
+    assert category(_result(indicator="population.x", method="d@1")) is None
+
+
+def test_market_fnid_only_for_alps() -> None:
+    assert market_fnid(_result()) == "ZW0000M127"
+    assert market_fnid(_result(method=rainfall.METHOD)) is None
+
+
+def test_national_markets_have_no_district() -> None:
+    prices = pd.DataFrame(
+        {
+            "fnid": ["ZW0000M127", "ZW1021M001", "ZW1021M001"],
+            "market": ["Rural Average", "Renkini", "Renkini"],
+            "admin2_pcode": ["ZW1921", "ZW1021", "ZW1021"],
+        }
+    )
+    markets = fewsnet_markets(prices)
+    assert markets["fnid"].tolist() == ["ZW0000M127", "ZW1021M001"]
+    assert markets["admin2_pcode"].isna().tolist() == [True, False]
+
+
+def test_payload_is_closed_and_carries_provenance(payload: GraphPayload, tmp_path: Path) -> None:
+    keys = {label: {row[_KEYS[label]] for row in rows} for label, rows in payload.nodes.items()}
+    places = keys["Country"] | keys["Province"] | keys["District"]
+    for rel, rows in payload.rels.items():
+        a, _, b, _ = _ENDS[rel]
+        for row in rows:  # every relationship lands on a node in the payload
+            assert row["from"] in (places if a == "Place" else keys[a]), (rel, row)
+            assert row["to"] in (places if b == "Place" else keys[b]), (rel, row)
+    assert payload.nodes["Result"]
+    assert len(payload.nodes["Run"]) == 5
+    for run in payload.nodes["Run"]:
+        bundle = json.loads(Path(run["bundle"]).read_text(encoding="utf-8"))
+        assert bundle["run"]["analysis"] == run["analysis"]
+    derived = {r["from"] for r in payload.rels["DERIVED_FROM"]}
+    assert derived == keys["Result"]  # every figure links to at least one snapshot
+    assert all(n >= 0 for n in payload.counts().values())
+
+
+# ---------- read only Cypher ----------
+@pytest.mark.parametrize(
+    "cypher",
+    [
+        "MATCH (d:District) RETURN d.name",
+        "MATCH (r:Result)-[:ABOUT]->(p:Place) WHERE r.value > 2 RETURN p.name, r.value",
+        "MATCH (m:Market)-[:LOCATED_IN]->(:District)-[:PART_OF]->(p:Province) RETURN p",
+        "MATCH (n:District) WHERE n.name STARTS WITH 'Bei' RETURN n",
+        "MATCH (n:District {name: 'CREATE (x)'}) RETURN n  // DELETE in a comment",
+        "MATCH (r:Result) RETURN r.output_id ORDER BY r.value DESC LIMIT 5",
+    ],
+)
+def test_reads_pass(cypher: str) -> None:
+    check_read_only(cypher)
+
+
+@pytest.mark.parametrize(
+    ("cypher", "message"),
+    [
+        ("MATCH (n) DETACH DELETE n", "DETACH"),
+        ("CREATE (n:District {name: 'x'})", "CREATE"),
+        ("MATCH (n:District) SET n.name = 'x'", "SET"),
+        ("MATCH (n) merge (m:District)", "MERGE"),
+        ("CALL db.labels()", "CALL"),
+        ("LOAD CSV FROM 'file:///x' AS row RETURN row", "LOAD"),
+        ("MATCH (n:User) RETURN n", "unknown label 'User'"),
+        ("MATCH (:District)-[:OWNS]->(n) RETURN n", "unknown relationship 'OWNS'"),
+        ("MATCH (n:`District`) RETURN n", "backtick"),
+        ("MATCH (n) RETURN n; MATCH (m) RETURN m", "one statement"),
+    ],
+)
+def test_writes_and_unknown_schema_are_refused(cypher: str, message: str) -> None:
+    with pytest.raises(ReadOnlyCypherError, match=message):
+        check_read_only(cypher)
+
+
+# ---------- Neo4j ----------
+@pytest.fixture
+def driver() -> Iterator[neo4j.Driver]:
+    assert TEST_URI is not None
+    with neo4j.GraphDatabase.driver(TEST_URI, auth=("neo4j", TEST_PASSWORD)) as d:
+        d.verify_connectivity()
+        yield d
+
+
+@pytest.fixture
+def loaded(driver: neo4j.Driver, payload: GraphPayload) -> Lookups:
+    load_graph(driver, payload)
+    return Lookups(driver)
+
+
+@needs_neo4j
+def test_load_graph_matches_payload(driver: neo4j.Driver, payload: GraphPayload) -> None:
+    load_graph(driver, payload)
+    load_graph(driver, payload)  # rebuilds whole: loading twice changes nothing
+    with driver.session() as session:
+        for label, rows in payload.nodes.items():
+            n = session.run(f"MATCH (n:{label}) RETURN count(n) AS n").single(strict=True)["n"]
+            assert n == len(rows), label
+        for rel, rows in payload.rels.items():
+            q = f"MATCH ()-[r:{rel}]->() RETURN count(r) AS n"
+            assert session.run(q).single(strict=True)["n"] == len(rows), rel
+
+
+@needs_neo4j
+def test_load_refuses_dangling_relationships(driver: neo4j.Driver) -> None:
+    payload = GraphPayload(
+        nodes={"Country": [{"pcode": "ZW", "name": "Zimbabwe"}]},
+        rels={"PART_OF": [{"from": "ZW10", "to": "ZW"}]},
+    )
+    with pytest.raises(GraphLoadError, match="1 of 1 rows point at missing nodes"):
+        load_graph(driver, payload)
+
+
+@needs_neo4j
+def test_lookups_return_figures_with_sources(loaded: Lookups, payload: GraphPayload) -> None:
+    district = payload.nodes["District"][0]
+    found = loaded.find_place(district["name"][:5].upper())
+    assert any(p["id"] == district["pcode"] and p["kind"] == "district" for p in found)
+
+    national = loaded.figures("ZW", "population.")
+    assert national
+    figure = national[0]
+    ids = {r["output_id"] for r in payload.nodes["Result"]}
+    assert figure["output_id"] in ids
+    assert figure["sources"]
+    assert all(s["url"] and s["snapshot_id"].startswith("snp_") for s in figure["sources"])
+    assert figure["bundles"]
+    assert all(Path(b).exists() for b in figure["bundles"])
+
+    phases = loaded.districts_at_phase(1, "CS")
+    assert phases
+    assert all(row["value"] >= 1 for row in phases)
+    assert loaded.districts_at_phase(6, "CS") == []
+
+
+@needs_neo4j
+def test_price_alerts_say_how_stale_each_reading_is(
+    driver: neo4j.Driver, payload: GraphPayload
+) -> None:
+    october, april = date(2026, 10, 1), date(2022, 4, 1)
+    readings = [
+        _result(method=f"{alps.METHOD}:ZW0000M127", value=0.4),
+        _result(
+            method=f"{alps.METHOD}:ZW0000M128",
+            value=0.6,
+            period=Period(start=april, end=date(2022, 4, 30)),
+        ),
+    ]
+    payload.nodes["Market"] += [
+        {"fnid": "ZW0000M127", "name": "Rural Average", "national": True},
+        {"fnid": "ZW0000M128", "name": "Urban Average", "national": True},
+    ]
+    payload.nodes["Snapshot"].append({"snapshot_id": "snp_1", "source_id": "s", "url": "u"})
+    for r in readings:
+        payload.nodes["Result"].append(
+            {
+                "output_id": r.output_id,
+                "indicator": r.indicator,
+                "value": r.value,
+                "period_start": r.period.start.isoformat(),
+            }
+        )
+        payload.rels["ABOUT"].append({"from": r.output_id, "to": "ZW"})
+        payload.rels["AT_MARKET"].append({"from": r.output_id, "to": market_fnid(r)})
+    load_graph(driver, payload)
+    alerts = Lookups(driver).price_alerts()
+    assert [(a["market"], a["months_behind_newest"]) for a in alerts] == [
+        ("Urban Average", (october.year - april.year) * 12 + october.month - april.month),
+        ("Rural Average", 0),
+    ]
+
+
+@needs_neo4j
+def test_read_transaction_refuses_writes_even_past_the_check(
+    loaded: Lookups, driver: neo4j.Driver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(query, "check_read_only", lambda _: None)
+    with pytest.raises(neo4j.exceptions.ClientError):
+        run_read_only(driver, "MATCH (n:District) DETACH DELETE n")
+    rows, _ = run_read_only(driver, "MATCH (n:District) RETURN count(n) AS n")
+    assert rows[0]["n"] > 0
+
+
+@needs_neo4j
+def test_query_rows_are_capped(loaded: Lookups) -> None:
+    rows, truncated = loaded.query("UNWIND range(1, 500) AS i RETURN i")
+    assert len(rows) == query.MAX_ROWS
+    assert truncated
+
+
+@needs_neo4j
+def test_mcp_server_lists_and_calls_tools(loaded: Lookups) -> None:
+    server = build_server(loaded)
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    assert set(tools) == {
+        "find_place",
+        "get_figures",
+        "price_alerts",
+        "districts_at_phase",
+        "graph_query",
+    }
+    assert all(t.annotations and t.annotations.read_only_hint for t in tools.values())
+
+    def call(name: str, arguments: dict[str, Any]) -> Any:
+        result = asyncio.run(server.call_tool(name, arguments))
+        assert isinstance(result, CallToolResult)
+        assert not result.is_error
+        return result.structured_content
+
+    assert "DELETE is not allowed" in call("graph_query", {"cypher": "MATCH (n) DELETE n"})["error"]
+    counted = call("graph_query", {"cypher": "MATCH (d:District) RETURN count(d) AS n"})
+    assert counted["rows"][0]["n"] > 0
+    assert "res_" in json.dumps(call("get_figures", {"pcode": "ZW"}))
+
+
+@needs_neo4j
+def test_cli_graph_builds_the_graph(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, driver: neo4j.Driver
+) -> None:
+    assert TEST_URI is not None
+    monkeypatch.setenv("MAGUTA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MAGUTA_NEO4J_URI", TEST_URI)
+    monkeypatch.setenv("MAGUTA_NEO4J_PASSWORD", TEST_PASSWORD)
+    get_settings.cache_clear()
+    runner = CliRunner()
+    populate_store(tmp_path)
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    out = runner.invoke(app, ["graph"])
+    assert out.exit_code == 0, out.output
+    assert "Result" in out.output
+    assert list((tmp_path / "bundles").glob("run_*.json"))
+    get_settings.cache_clear()
+
+
+def test_cli_graph_needs_a_password(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAGUTA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MAGUTA_NEO4J_PASSWORD", "")
+    get_settings.cache_clear()
+    populate_store(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    out = runner.invoke(app, ["graph"])
+    assert out.exit_code == 1
+    assert "MAGUTA_NEO4J_PASSWORD" in out.output
+    get_settings.cache_clear()
