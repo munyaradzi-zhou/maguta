@@ -28,13 +28,14 @@ from langgraph.graph import END, START, StateGraph
 
 from maguta.agent.lookup import (
     MAX_REPAIRS,
-    OUTPUT_ID_RE,
     REFUSAL,
     Answer,
     ChatModel,
     LookupAgent,
-    check_answer,
+    accept,
 )
+from maguta.verify.ledger import Ledger
+from maguta.verify.policy import best, decide
 
 MAX_STEPS = 5
 
@@ -205,6 +206,8 @@ class Planner:
             only = answers[0]
             final.text, final.verified, final.cited = only.text, True, only.cited
             final.figures, final.problems = only.figures, only.problems
+            final.outcome, final.ledger = only.outcome, only.ledger
+            final.removed, final.caveats = only.removed, only.caveats
         else:
             tokens += self._combine(state["question"], answers, final)
         final.tokens = tokens
@@ -217,17 +220,21 @@ class Planner:
             {"role": "user", "content": f"Question: {question}\n\nStep answers:\n{findings}"},
         ]
         tokens = 0
+        drafts: list[tuple[str, Ledger]] = []
         for attempt in range(MAX_REPAIRS + 1):
             turn = self._model.complete(messages, [])
             tokens += turn.tokens
             text = (turn.content or "").strip()
-            problems = check_answer(text, final.seen, final.evidence, question)
-            if not problems:
-                cited = tuple(dict.fromkeys(OUTPUT_ID_RE.findall(text)))
-                final.text, final.verified, final.cited = text, True, cited
-                final.figures = {i: final.seen[i] for i in cited}
-                return tokens
+            ledger = self._agent.ledger(text, final.seen, question)
+            problems = ledger.problems()
             final.problems += problems
+            if not problems:
+                accept(final, decide(text, ledger), ledger, final.seen)
+                return tokens
+            drafts.append((text, ledger))
+            if attempt == MAX_REPAIRS:
+                accept(final, *best(drafts), final.seen)
+                return tokens
             if attempt < MAX_REPAIRS:
                 messages += [
                     {"role": "assistant", "content": text},

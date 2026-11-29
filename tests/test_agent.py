@@ -224,7 +224,6 @@ SEEN: dict[str, dict[str, Any]] = {
     EXPOSURE_ID: EXPOSURE,
     str(PEW["output_id"]): PEW,
 }
-TOOL_TEXT = json.dumps([PHASE, EXPOSURE, PEW])
 
 
 @pytest.mark.parametrize(
@@ -238,7 +237,7 @@ TOOL_TEXT = json.dumps([PHASE, EXPOSURE, PEW])
     ],
 )
 def test_check_accepts_returned_figures_and_roundings(text: str) -> None:
-    assert check_answer(text, SEEN, TOOL_TEXT) == []
+    assert check_answer(text, SEEN) == []
 
 
 @pytest.mark.parametrize(
@@ -247,17 +246,18 @@ def test_check_accepts_returned_figures_and_roundings(text: str) -> None:
         (f"PEW 2 [{PEW['output_id']}].", "states numbers no tool returned: 2"),
         (f"6.9 million people [{EXPOSURE_ID}].", "6.9 million"),
         (f"41% of the population [{EXPOSURE_ID}].", "41%"),
-        ("Beitbridge has 6,956,355 people.", "cites no output_id"),
+        ("Beitbridge has 6,956,355 people.", "without citing it"),
         ("The fetch URL year 2019 [res_0000000000000000].", "cites ids no tool returned"),
     ],
 )
 def test_check_refuses_new_numbers(text: str, problem: str) -> None:
-    assert any(problem in p for p in check_answer(text, SEEN, TOOL_TEXT))
+    assert any(problem in p for p in check_answer(text, SEEN))
 
 
-def test_numbers_inside_urls_do_not_count_as_returned() -> None:
-    problems = check_answer(f"In 2019 phase 3 [{PHASE_ID}].", SEEN, TOOL_TEXT)
-    assert problems == ["states numbers no tool returned: 2019"]
+def test_a_year_must_lie_in_the_cited_figures_period() -> None:
+    # 2019 appears in a source URL of the figure, but the figure is about 2026 to 2027.
+    problems = check_answer(f"In 2019 phase 3 [{PHASE_ID}].", SEEN)
+    assert problems == [f"states 2019, outside the period of {PHASE_ID} (2026-10-01 to 2027-01-31)"]
 
 
 # ---------- answer bundle ----------
@@ -355,7 +355,7 @@ def test_cli_ask_prints_answer_and_writes_bundle(
     out = CliRunner().invoke(cli.app, ["ask", "Beitbridge?", "--bundle", str(tmp_path / "a.json")])
     assert out.exit_code == 0, out.output
     assert PHASE_ID in out.output
-    assert "verified; 1 figures cited" in out.output
+    assert "verified; 1 cited; 1/1 claims checked" in out.output
     assert (tmp_path / "a.json").exists()
 
     refusing = ScriptedModel([_text("120 people."), _text("120 people.")])

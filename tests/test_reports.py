@@ -309,6 +309,16 @@ def test_search_reports_tool_widens_a_district_to_its_province() -> None:
     assert all("ZW16" in h["places"] or "ZW1601" in h["places"] for h in reply)
 
 
+def test_search_reports_for_the_whole_country_is_not_filtered() -> None:
+    index, _ = _index(_corpus())
+    model = ScriptedModel(
+        [_tool("search_reports", {"query": "rainfall", "pcode": "ZW"}), _text("None.")]
+    )
+    LookupAgent(build_server(PlaceStub(), index), model).answer("Rainfall in Zimbabwe?")
+    reply = json.loads(next(m for m in model.seen[-1] if m["role"] == "tool")["content"])
+    assert len(reply) >= 3  # passages name districts and provinces, never ZW itself
+
+
 def test_server_without_an_index_has_no_search_tool() -> None:
     names = {t.name for t in asyncio.run(build_server(StubLookups()).list_tools())}
     assert "search_reports" not in names
@@ -325,11 +335,11 @@ def test_quotes_must_appear_in_a_returned_passage() -> None:
         'FEWS NET says "retail maize prices in deficit areas were roughly double" '
         "[psg_0123456789abcdef]."
     )
-    assert check_answer(ok, seen, json.dumps(passage)) == []
+    assert check_answer(ok, seen) == []
     altered = 'FEWS NET says "maize prices tripled in deficit areas" [psg_0123456789abcdef].'
-    assert any("quotes words no passage contains" in p for p in check_answer(altered, seen, ""))
+    assert any("quotes words no passage contains" in p for p in check_answer(altered, seen))
     short = 'It was "roughly double" [psg_0123456789abcdef].'
-    assert check_answer(short, seen, "") == []  # two words: a phrase, not a quotation
+    assert check_answer(short, seen) == []  # two words: a phrase, not a quotation
 
 
 def test_agent_cites_a_passage_from_the_tool() -> None:

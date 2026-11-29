@@ -133,9 +133,27 @@ uv run ruff check .          # lint
 
 ### Lookup agent
 
-`maguta ask` answers one question by calling the MCP tools through an Azure OpenAI deployment (set `MAGUTA_AZURE_OPENAI_ENDPOINT`, `MAGUTA_AZURE_OPENAI_API_KEY` and `MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT`). The model only writes language. Before an answer is shown, deterministic checks confirm that every cited `res_` id was returned by a tool, and that every number in the text was returned by a tool or is a rounding of one. A failed check goes back to the model once with the reason; a second failure is a refusal. `--bundle` writes the question, tool calls and cited figures as W3C PROV, each figure pointing to the bundle of the analysis run that produced it.
+`maguta ask` answers one question by calling the MCP tools through an Azure OpenAI deployment (set `MAGUTA_AZURE_OPENAI_ENDPOINT`, `MAGUTA_AZURE_OPENAI_API_KEY` and `MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT`). The model only writes language; the claim ledger below checks every answer before it is shown. `--bundle` writes the question, tool calls and cited figures as W3C PROV, each figure pointing to the bundle of the analysis run that produced it.
 
 With `--plan`, a LangGraph plan and execute graph first splits the question into at most five sub questions with dependencies (the decomposition method of my MSc thesis), answers each with the lookup agent using earlier verified answers as context, then combines them under the same checks. A refused step stops the run rather than letting later steps build on it.
+
+### Claim ledger and freshness gate
+
+An answer is split into sentences, and each sentence into clauses that end at a citation. Every number in a clause is bound to the figure cited at its end, and must be that figure's value (or a rounding of a decimal), a number in the figure's own row such as its period dates, or a threshold the question states. On top of that:
+
+| Check | Catches |
+|---|---|
+| Value belongs to the cited figure | Matobo's 45.51% cited with Beitbridge's id |
+| Place named matches the figure's place or market | "Matobo received 42.56%" with Beitbridge's figure |
+| Year lies within the figure's period | an April 2022 price presented as 2026 (a question's year may be repeated only to deny it) |
+| Unit and currency match | a price warning stated as a percentage, a USD price stated in ZWG |
+| Quotations appear word for word in a passage cited in the same sentence | altered or misattributed quotes; ellipses are checked part by part |
+| Paraphrases of a report are entailed by the cited passage | claims the passage does not make (judged by the chat model in one call) |
+| Citations are figure or passage ids | snapshot or run ids used as citations |
+
+A sentence without its own citation borrows the next report passage cited in its paragraph; computed figures lend no citation, their id must follow the figure. A failing answer goes back to the model once. If the rewrite still fails, the outcome policy keeps whichever draft holds more verified sentences and removes the failing ones (repair, saying how many were removed), or refuses when nothing verifiable is left. A removed sentence takes with it any sentence that borrowed its citation.
+
+The freshness gate gives each source a maximum age (prices and ALPS 3 months, rainfall 1 month, FEWS NET classifications and population 6 months, report passages 6 months, anything else 12). An older figure is not refused: the answer gains a caveat naming its period, unless its paragraph already states it. The outcome, every claim and every caveat go into the answer bundle as a `verify` activity in W3C PROV.
 
 ### Report search
 

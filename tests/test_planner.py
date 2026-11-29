@@ -184,13 +184,20 @@ def test_graph_query_rows_register_every_figure_they_hold() -> None:
         ]
     }
     assert [f["output_id"] for f in _figures(rows)] == [PHASE_ID, EXPOSURE_ID]
+    phase, exposure = _figures(rows)
+    assert "value" not in phase  # r.value belongs to r.output_id, not to p.output_id
+    assert exposure["value"] == 45.72
+    assert exposure["place"] == "Gwanda"  # the row names one place
+    seen = {PHASE_ID: phase, EXPOSURE_ID: exposure}
+    assert check_answer(f"Gwanda had 45.72% [{EXPOSURE_ID}].", seen) == []
+    assert "45.72" in check_answer(f"Gwanda had 45.72% [{PHASE_ID}].", seen)[0]
 
 
 def test_numbers_from_the_question_may_be_repeated() -> None:
-    seen = {PHASE_ID: {"output_id": PHASE_ID, "value": 42.56}}
+    seen = {PHASE_ID: {"output_id": PHASE_ID, "value": 42.56, "unit": "% of average"}}
     text = f"Beitbridge had 42.56% [{PHASE_ID}], below 50%."
-    assert check_answer(text, seen, "", "Which districts are below 50%?") == []
-    assert check_answer(text, seen, "", "Which districts are dry?") != []
+    assert check_answer(text, seen, "Which districts are below 50%?") == []
+    assert check_answer(text, seen, "Which districts are dry?") != []
 
 
 def test_a_crashing_tool_is_reported_to_the_model() -> None:
@@ -233,6 +240,8 @@ def test_cli_ask_plan_prints_steps_and_bundles_the_plan(
             "depends_on": [],
             "answer": f"Phase 3 [{PHASE_ID}].",
             "verified": True,
+            "outcome": "pass",
+            "problems": [],
             "cited": [PHASE_ID],
         }
     ]

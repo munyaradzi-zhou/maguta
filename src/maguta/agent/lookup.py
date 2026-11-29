@@ -2,44 +2,34 @@
 
 The model reads the question, calls Maguta's MCP tools (the same server any MCP client
 uses), and writes a short answer that cites each figure by its ``output_id``. Before the
-answer is accepted, deterministic checks run:
+answer is accepted, the claim ledger (``maguta.verify``) binds every number, year,
+place and quotation to the figure or passage cited with it and checks it against that
+figure: its value, period, place and unit. Freshness caveats are added for old figures.
 
-- every cited ``res_`` id must have been returned by a tool in this conversation;
-- every number in the answer must appear in, or be a rounding of, a number some tool
-  returned (dates and years included), so the model cannot introduce figures;
-- an answer that states numbers must cite at least one figure.
-
-A failed check is sent back to the model once with the reason; a second failure yields a
-refusal, not an unverified answer. The model never computes figures: the design rule is
-that the LLM handles language, deterministic code produces every number.
+A failed check is sent back to the model once with the reasons. If the rewrite still fails,
+the outcome policy removes the failing sentences (repair) or, when nothing verifiable is
+left, refuses. The model never computes figures: the design rule is that the LLM handles
+language, deterministic code produces every number.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Protocol
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
 
+from maguta.verify.ledger import OUTPUT_ID_RE, Entailer, Ledger, build_ledger
+from maguta.verify.policy import Outcome, Verdict, best, decide
+
 MAX_TOOL_ROUNDS = 4
 MAX_REPAIRS = 1
 MAX_TOOL_CALLS = 12  # per answer; a lookup needing more should be a planned question
-# Citable ids: computed figures (res_) and report passages (psg_).
-OUTPUT_ID_RE = re.compile(r"\b(?:res|psg)_[0-9a-f]{16}\b")
-MIN_QUOTE_WORDS = 3
-_QUOTE_RE = re.compile(r"[\"\u201c]([^\"\u201c\u201d]+)[\"\u201d]")
-# Tokens that hold digits but are identifiers, not figures.
-_IDENTIFIERS_RE = re.compile(
-    r"\b(?:res|psg|run|snp)_[0-9a-f]+\b|\b[A-Z]{2}\d{2,}[A-Z]?\d*\b|\bPhase\s+[1-5]\b"
-)
-_NUMBER_RE = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?:\s*(million|thousand|%))?", re.I)
-_SCALE = {"million": 1e6, "thousand": 1e3}
-
 SYSTEM_PROMPT = """You answer questions about food security in Zimbabwe using Maguta's tools.
 
 Rules:
@@ -109,6 +99,10 @@ class Answer:
     problems: list[str] = field(default_factory=list)
     evidence: str = ""  # every tool result this answer saw, for checks that build on it
     seen: dict[str, dict[str, Any]] = field(default_factory=dict)  # every figure returned
+    outcome: str = Outcome.REFUSE.value
+    ledger: Ledger | None = None
+    removed: list[str] = field(default_factory=list)  # sentences the repair removed
+    caveats: list[str] = field(default_factory=list)
 
 
 def openai_tools(server: MCPServer) -> list[dict[str, Any]]:
@@ -151,8 +145,8 @@ def _figures(payload: Any) -> list[dict[str, Any]]:
             found.append(payload)
         else:
             found += [
-                {**payload, "output_id": v}
-                for v in payload.values()
+                _row_figure(payload, k, v)
+                for k, v in payload.items()
                 if isinstance(v, str) and OUTPUT_ID_RE.fullmatch(v)
             ]
         for v in payload.values():
@@ -164,95 +158,63 @@ def _figures(payload: Any) -> list[dict[str, Any]]:
     return found
 
 
-def _numbers(text: str) -> list[tuple[str, float]]:
-    """Numbers stated in text (as written, as value), skipping identifiers."""
-    cleaned = _IDENTIFIERS_RE.sub(" ", text)
-    out = []
-    for m in _NUMBER_RE.finditer(cleaned):
-        raw = m.group(0)
-        digits = re.sub(r"[^\d.\-+]", "", raw.split()[0] if " " in raw else raw.rstrip("%"))
-        try:
-            value = float(digits.replace(",", ""))
-        except ValueError:
-            continue
-        scale = (m.group(1) or "").lower()
-        out.append((raw.strip(), value * _SCALE.get(scale, 1.0)))
-    return out
+_ROW_FIELDS = ("value", "unit", "indicator", "period_start", "period_end", "place", "market")
 
 
-_NOISE_RE = re.compile(
-    r"https?://[^\s\"]+|\b(?:res|psg|run|snp)_[0-9a-f]+\b"
-    r"|T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?"
-)
-_DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-
-
-def _tool_numbers_text(tool_text: str) -> str:
-    """Tool output with URLs, ids and clock times removed and dates split into numbers."""
-    return _DATE_RE.sub(r"\1 \2 \3", _NOISE_RE.sub(" ", tool_text))
-
-
-def _squash(text: str) -> str:
-    """Quote comparison form: case, whitespace and quote characters do not matter."""
-    text = text.lower().replace("\u2019", "'").replace("\u2018", "'")
-    return re.sub(r"\s+", " ", text).strip(" .,;:")
-
-
-def _decimals(raw: str) -> int:
-    number = re.sub(r"[^\d.]", "", raw.split(maxsplit=1)[0])
-    return len(number.split(".")[1]) if "." in number else 0
-
-
-def _matches(raw: str, value: float, allowed: set[float]) -> bool:
-    if value in allowed:
-        return True
-    lowered = raw.lower()
-    for a in allowed:
-        if "million" in lowered or "thousand" in lowered:
-            scale = 1e6 if "million" in lowered else 1e3
-            places = _decimals(raw)
-            if round(a / scale, places) == round(value / scale, places):
-                return True
-        elif _decimals(raw) and round(a, _decimals(raw)) == value:
-            return True  # a rounding of a returned decimal, never of a whole number
-    return False
+def _row_figure(row: dict[str, Any], key: str, output_id: str) -> dict[str, Any]:
+    """A figure from a query row: column ``r.output_id`` takes ``r.value``, ``r.unit``..."""
+    figure = {**row, "output_id": output_id}
+    prefix = key.removesuffix("output_id") if key.endswith("output_id") else None
+    for name in _ROW_FIELDS:
+        if prefix and f"{prefix}{name}" in row:
+            figure[name] = row[f"{prefix}{name}"]
+        elif name == "value":
+            figure.pop("value", None)  # another figure's value in the same row is not this one's
+    names = [v for k, v in row.items() if k.endswith("name") and isinstance(v, str)]
+    if "place" not in figure and len(names) == 1:
+        figure["place"] = names[0]  # the row's one named place, e.g. d.name
+    return figure
 
 
 def check_answer(
-    text: str, seen: dict[str, dict[str, Any]], tool_text: str, question: str = ""
+    text: str,
+    seen: dict[str, dict[str, Any]],
+    question: str = "",
+    as_of: date | None = None,
+    entailer: Entailer | None = None,
 ) -> list[str]:
-    """Problems with an answer, empty if it passes.
+    """Problems with an answer, empty if every claim in it holds (see ``build_ledger``)."""
+    return build_ledger(text, seen, question, as_of, entailer).problems()
 
-    ``seen``: figures returned by tools. Numbers the question itself states (a threshold such
-    as "below 50%") may be repeated; they need no tool behind them.
-    """
-    problems = []
-    cited = OUTPUT_ID_RE.findall(text)
-    unknown = sorted(set(cited) - set(seen))
-    if unknown:
-        problems.append(f"cites ids no tool returned: {', '.join(unknown)}")
-    allowed = {v for _, v in _numbers(_tool_numbers_text(tool_text))}
-    allowed |= {v for _, v in _numbers(question)}
-    for figure in seen.values():
-        if isinstance(figure.get("value"), int | float):
-            allowed.add(float(figure["value"]))
-    stray = [raw for raw, v in _numbers(text) if not _matches(raw, v, allowed)]
-    if stray:
-        problems.append(f"states numbers no tool returned: {', '.join(stray)}")
-    if _numbers(text) and not cited:
-        problems.append("states numbers but cites no output_id")
-    passages = [_squash(str(f["text"])) for f in seen.values() if "passage_id" in f]
-    for quote in _QUOTE_RE.findall(text):
-        if len(quote.split()) >= MIN_QUOTE_WORDS and not any(_squash(quote) in p for p in passages):
-            problems.append(f'quotes words no passage contains: "{quote.strip()}"')
-    return problems
+
+def accept(result: Answer, verdict: Verdict, ledger: Ledger, seen: dict[str, Any]) -> None:
+    """Record a pass or repair verdict on ``result``; a refusal keeps the refusal text."""
+    result.ledger, result.outcome = ledger, verdict.outcome.value
+    result.removed, result.caveats = verdict.removed, verdict.caveats
+    if verdict.outcome is Outcome.REFUSE:
+        result.text, result.verified = REFUSAL, False
+        return
+    cited = tuple(dict.fromkeys(OUTPUT_ID_RE.findall(verdict.text)))
+    result.text, result.verified, result.cited = verdict.text, True, cited
+    result.figures = {i: seen[i] for i in cited if i in seen}
 
 
 class LookupAgent:
-    def __init__(self, server: MCPServer, model: ChatModel) -> None:
+    def __init__(
+        self,
+        server: MCPServer,
+        model: ChatModel,
+        as_of: date | None = None,
+        entailer: Entailer | None = None,
+    ) -> None:
         self._server = server
         self._model = model
         self._tools = openai_tools(server)
+        self.as_of = as_of
+        self.entailer = entailer
+
+    def ledger(self, text: str, seen: dict[str, dict[str, Any]], question: str) -> Ledger:
+        return build_ledger(text, seen, question, self.as_of, self.entailer)
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
         """Answer ``question``; ``context`` holds verified answers it may build on."""
@@ -269,6 +231,7 @@ class LookupAgent:
         seen: dict[str, dict[str, Any]] = {k: v for a in context for k, v in a.seen.items()}
         tool_text: list[str] = [a.evidence for a in context]
         repairs = 0
+        drafts: list[tuple[str, Ledger]] = []
         for _ in range(MAX_TOOL_ROUNDS + MAX_REPAIRS + 1):
             turn = self._model.complete(messages, self._tools)
             result.tokens += turn.tokens
@@ -289,15 +252,16 @@ class LookupAgent:
                 continue
             text = (turn.content or "").strip()
             result.seen, result.evidence = seen, "\n".join(tool_text)
-            problems = check_answer(text, seen, result.evidence, question)
+            ledger = self.ledger(text, seen, question)
+            problems = ledger.problems()
             if not problems:
-                cited = tuple(dict.fromkeys(OUTPUT_ID_RE.findall(text)))
-                result.text, result.verified, result.cited = text, True, cited
-                result.figures = {i: seen[i] for i in cited}
+                accept(result, decide(text, ledger), ledger, seen)
                 return result
             result.problems += problems
+            drafts.append((text, ledger))
             if repairs == MAX_REPAIRS:
-                break
+                accept(result, *best(drafts), seen)
+                return result
             repairs += 1
             messages.append({"role": "assistant", "content": text})
             messages.append(
@@ -305,7 +269,8 @@ class LookupAgent:
                     "role": "user",
                     "content": "Your answer failed verification: "
                     + "; ".join(problems)
-                    + ". Rewrite it using only figures and ids from the tool results.",
+                    + ". Rewrite it using only figures and ids from the tool results,"
+                    " each number next to the id it comes from.",
                 }
             )
         result.text = REFUSAL

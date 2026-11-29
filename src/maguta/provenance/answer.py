@@ -5,6 +5,7 @@ analysis run bundle that produced it, so the chain continues down to source snap
 
     answer ──wasGeneratedBy── ask ──used── tool call ──used── result ──bundle──▶ run bundle
     ask ──wasAssociatedWith── chat model, maguta software
+    answer ──wasGeneratedBy── verify ──used── each cited result (claim ledger, outcome)
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from maguta.agent.lookup import Answer
 from maguta.provenance.bundle import MAGUTA_NS, YPROV_NS
 
 ANSWER_FORMAT = "maguta-answer"
-ANSWER_VERSION = 1
+ANSWER_VERSION = 2  # 2: verification activity, outcome, claim ledger
 
 
 def answer_id(answer: Answer) -> str:
@@ -52,9 +53,25 @@ def answer_prov(answer: Answer, created_at: datetime) -> ProvDocument:
             "prov:type": "maguta:Answer",
             "prov:value": answer.text,
             "maguta:verified": answer.verified,
+            "maguta:outcome": answer.outcome,
         },
     )
     doc.wasGeneratedBy(entity, ask)
+    claims = answer.ledger.claims if answer.ledger else []
+    verify = doc.activity(
+        f"maguta:verify/{aid}",
+        other_attributes={
+            "yp:rule": "claim_ledger",
+            "maguta:outcome": answer.outcome,
+            "maguta:claims": len(claims),
+            "maguta:claims_failed": sum(not c.ok for c in claims),
+            "maguta:claims_unchecked": sum(not c.checked for c in claims),
+            "maguta:removed": len(answer.removed),
+            "maguta:caveats": len(answer.caveats),
+        },
+    )
+    doc.wasInformedBy(verify, ask)
+    doc.wasGeneratedBy(entity, verify)
 
     results = {}
     for output_id, figure in answer.figures.items():
@@ -79,6 +96,7 @@ def answer_prov(answer: Answer, created_at: datetime) -> ProvDocument:
             attributes["maguta:bundle"] = " ".join(figure["bundles"])
         results[output_id] = doc.entity(f"maguta:{output_id}", attributes)
         doc.wasDerivedFrom(entity, results[output_id])
+        doc.used(verify, results[output_id])
 
     for n, use in enumerate(answer.tool_uses):
         call = doc.activity(
@@ -114,6 +132,10 @@ def write_answer_bundle(
             for u in answer.tool_uses
         ],
         "problems": answer.problems,
+        "outcome": answer.outcome,
+        "removed": answer.removed,
+        "caveats": answer.caveats,
+        "ledger": answer.ledger.to_json() if answer.ledger else None,
         "plan": plan or [],
         "model": answer.model,
         "tokens": answer.tokens,
