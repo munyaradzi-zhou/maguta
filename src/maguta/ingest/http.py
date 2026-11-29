@@ -45,8 +45,17 @@ def _is_transient(exc: BaseException) -> bool:
     wait=wait_exponential(multiplier=1, min=1, max=20),
     reraise=True,
 )
-def get(client: httpx.Client, url: str, params: dict[str, str] | None = None) -> httpx.Response:
-    """GET ``url`` and raise for non success status; transient failures are retried."""
-    response = client.get(url, params=params)
+def get(
+    client: httpx.Client,
+    url: str,
+    params: dict[str, str] | None = None,
+    auth: httpx.Auth | None = None,
+) -> httpx.Response:
+    """GET ``url`` and raise for non success status; transient failures are retried.
+
+    ``auth`` applies to this request only, so one shared client never sends one provider's
+    credentials to another.
+    """
+    response = client.get(url, params=params, auth=auth or httpx.USE_CLIENT_DEFAULT)
     response.raise_for_status()
     return response

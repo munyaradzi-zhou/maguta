@@ -32,6 +32,8 @@ class SourceSpec(BaseModel):
     hdx_resource: str | None = None
     fewsnet_endpoint: str | None = None
     fewsnet_params: dict[str, str] = {}
+    # When set, fetched as one verified export per calendar year from this year onwards.
+    fewsnet_first_year: int | None = None
     suffix: str = ".csv"
     publisher: str
     verified_on: date
@@ -40,6 +42,39 @@ class SourceSpec(BaseModel):
 
 _VERIFIED = date(2026, 11, 28)
 _VERIFIED_FEWS_NET = date(2026, 11, 29)
+
+# Columns kept from FDW price exports (the full export adds about 30 derived statistics).
+FEWS_NET_PRICE_FIELDS = ",".join(
+    [
+        "id",
+        "dataseries",
+        "period_date",
+        "start_date",
+        "fnid",
+        "market",
+        "market_id",
+        "admin_1",
+        "admin_2",
+        "latitude",
+        "longitude",
+        "cpcv2",
+        "product",
+        "product_source",
+        "price_type",
+        "unit",
+        "unit_type",
+        "currency",
+        "status",
+        "value",
+        "common_unit",
+        "common_currency",
+        "exchange_rate",
+        "common_unit_price",
+        "common_currency_price",
+        "collection_schedule",
+        "source_document",
+    ]
+)
 
 SOURCES: dict[str, SourceSpec] = {
     s.id: s
@@ -112,13 +147,22 @@ SOURCES: dict[str, SourceSpec] = {
         ),
         SourceSpec(
             id="fewsnet_prices_zwe",
-            title="FEWS NET market prices, Zimbabwe",
-            access=Access.CREDENTIAL_REQUIRED,
+            title="FEWS NET market prices, Zimbabwe (weekly, 2019 onwards)",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="marketpricefacts",
+            fewsnet_params={
+                "country_code": "ZW",
+                "schedule": "Daily",
+                "fields": FEWS_NET_PRICE_FIELDS,
+            },
+            fewsnet_first_year=2019,
             publisher="FEWS NET",
             verified_on=_VERIFIED_FEWS_NET,
             notes=(
-                "Needs a free FDW account: 1,243 records for Sep 2026 alone, but anonymous "
-                "JSON stops at 999 records and the CSV export returned 319."
+                "Public; raw weekly retail prices (schedule=Daily disables monthly "
+                "aggregation, so exports match the API count). 142,544 records 2019 to "
+                "Oct 2026; 23 markets with maize grain in 2025, where WFP had 1. Fetched "
+                "per calendar year because one request for all years times out."
             ),
         ),
         SourceSpec(
