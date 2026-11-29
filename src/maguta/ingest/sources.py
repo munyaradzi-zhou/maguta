@@ -166,6 +166,34 @@ SOURCES: dict[str, SourceSpec] = {
             ),
         ),
         SourceSpec(
+            id="cod_ps_zwe",
+            title="OCHA subnational population statistics, Zimbabwe (2023, districts)",
+            access=Access.HDX,
+            hdx_dataset="cod-ps-zwe",
+            hdx_resource="zwe_admpop_adm2_2023.csv",
+            publisher="OCHA",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "CC BY-IGO; 91 districts, P-codes identical to COD-AB; female, male and five "
+                "year age bands that sum exactly to the total (17,408,564 in 2023)."
+            ),
+        ),
+        SourceSpec(
+            id="fewsnet_population_zwe",
+            title="FEWS NET population in need (IPC Phase 3+), Zimbabwe, national",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="ipcpopulationsize",
+            fewsnet_params={"country_code": "ZW"},
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "Public; national ranges such as 2.5 to 4.99 million for the current "
+                "situation (CS), most likely projection (ML) and annual peak need (PN), 2019 "
+                "onwards. The API's `value` is the lower bound of the range; Maguta keeps "
+                "both bounds and never reports the lower bound as a point estimate."
+            ),
+        ),
+        SourceSpec(
             id="hapi",
             title="HDX Humanitarian API",
             access=Access.CREDENTIAL_REQUIRED,

@@ -150,3 +150,22 @@ def fewsnet_price_usd_issues(prices: pd.DataFrame) -> list[QualityIssue]:
             detail=f"Collected prices without a USD price per common unit ({breakdown}).",
         )
     ]
+
+
+def population_year_issue(population: pd.DataFrame, today: date) -> list[QualityIssue]:
+    """Population figures are projections for one reference year; say which, when it differs."""
+    year = int(population["year"].max())
+    if year == today.year:
+        return []
+    return [
+        QualityIssue(
+            source_id="cod_ps_zwe",
+            check_id="population.reference_year",
+            severity=Severity.INFO,
+            affected_rows=len(population),
+            detail=(
+                f"District populations are for {year}; per capita figures for {today.year} "
+                "use them unadjusted."
+            ),
+        )
+    ]

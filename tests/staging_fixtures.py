@@ -243,6 +243,233 @@ def fewsnet_prices_csv(rows: list[dict[str, str]] = FEWSNET_PRICE_ROWS) -> str:
 FEWSNET_PRICES_CSV = fewsnet_prices_csv()
 
 
+# OCHA COD-PS district population CSV: header copied verbatim (62 columns, UTF-8 with BOM).
+COD_PS_HEADER = [
+    "year",
+    "ISO3",
+    "ADM0_NAME",
+    "ADM0_PCODE",
+    "ADM1_NAME",
+    "ADM1_PCODE",
+    "ADM2_NAME",
+    "ADM2_PCODE",
+    "F_TL",
+    "M_TL",
+    "T_TL",
+    "F_00_04",
+    "F_05_09",
+    "F_10_14",
+    "F_15_19",
+    "F_20_24",
+    "F_25_29",
+    "F_30_34",
+    "F_35_39",
+    "F_40_44",
+    "F_45_49",
+    "F_50_54",
+    "F_55_59",
+    "F_60_64",
+    "F_65_69",
+    "F_70_74",
+    "F_75_79",
+    "F_80Plus",
+    "M_00_04",
+    "M_05_09",
+    "M_10_14",
+    "M_15_19",
+    "M_20_24",
+    "M_25_29",
+    "M_30_34",
+    "M_35_39",
+    "M_40_44",
+    "M_45_49",
+    "M_50_54",
+    "M_55_59",
+    "M_60_64",
+    "M_65_69",
+    "M_70_74",
+    "M_75_79",
+    "M_80Plus",
+    "T_00_04",
+    "T_05_09",
+    "T_10_14",
+    "T_15_19",
+    "T_20_24",
+    "T_25_29",
+    "T_30_34",
+    "T_35_39",
+    "T_40_44",
+    "T_45_49",
+    "T_50_54",
+    "T_55_59",
+    "T_60_64",
+    "T_65_69",
+    "T_70_74",
+    "T_75_79",
+    "T_80Plus",
+]
+
+
+def cod_ps_row(pcode: str, parent: str, name: str, female: int, male: int) -> dict[str, str]:
+    row = dict.fromkeys(COD_PS_HEADER, "0")
+    row.update(
+        {
+            "year": "2023",
+            "ISO3": "ZWE",
+            "ADM0_NAME": "Zimbabwe",
+            "ADM0_PCODE": "ZW",
+            "ADM1_PCODE": parent,
+            "ADM1_NAME": "x",
+            "ADM2_NAME": name,
+            "ADM2_PCODE": pcode,
+            "F_TL": str(female),
+            "M_TL": str(male),
+            "T_TL": str(female + male),
+            "T_00_04": str((female + male) // 8),
+        }
+    )
+    return row
+
+
+COD_PS_ROWS = [
+    cod_ps_row("ZW1901", "ZW19", "Harare", 800_000, 700_000),
+    cod_ps_row("ZW1101", "ZW11", "Centenary/ Muzarabani", 70_000, 65_000),
+    cod_ps_row("ZW1802", "ZW18", "Gweru", 60_000, 55_000),
+    cod_ps_row("ZW1803", "ZW18", "Gweru Urban", 90_000, 85_000),
+]
+
+
+def cod_ps_csv(rows: list[dict[str, str]] = COD_PS_ROWS) -> str:
+    return _csv(COD_PS_HEADER, rows)  # COD-PS files also start with a BOM
+
+
+COD_PS_CSV = cod_ps_csv()
+
+# FEWS NET ipcpopulationsize CSV export: header copied verbatim (69 columns).
+FEWSNET_POPULATION_HEADER = [
+    "source_organization",
+    "source_document",
+    "country",
+    "country_code",
+    "geographic_group",
+    "fewsnet_region",
+    "geographic_unit_full_name",
+    "geographic_unit_name",
+    "fnid",
+    "admin_0",
+    "admin_1",
+    "admin_2",
+    "admin_3",
+    "admin_4",
+    "phase",
+    "scenario_name",
+    "classification_scale",
+    "indicator_name",
+    "indicator_abbreviation",
+    "projection_start",
+    "projection_end",
+    "status",
+    "low_value",
+    "high_value",
+    "value",
+    "pct_phase3",
+    "pct_phase4",
+    "pct_phase5",
+    "pct_population_min",
+    "pct_population_max",
+    "peak_start_date",
+    "peak_end_date",
+    "comparison_to_one_year_ago",
+    "comparison_to_five_year_average",
+    "phase3_low_value",
+    "phase3_high_value",
+    "phase4_low_value",
+    "phase4_high_value",
+    "phase5_low_value",
+    "phase5_high_value",
+    "pct_rural_population",
+    "pct_urban_population",
+    "pct_displaced_population",
+    "key_drivers",
+    "areas_of_highest_concern",
+    "id",
+    "datacollectionperiod",
+    "datacollection",
+    "scenario",
+    "geographic_unit",
+    "datasourceorganization",
+    "datasourcedocument",
+    "document_type",
+    "dataseries",
+    "dataseries_name",
+    "specialization_type",
+    "dataseries_specialization_type",
+    "data_usage_policy",
+    "created",
+    "modified",
+    "status_changed",
+    "collection_status",
+    "collection_status_changed",
+    "collection_schedule",
+    "reporting_date",
+    "phase_name",
+    "population_range",
+    "description",
+    "key_shocks",
+]
+
+
+def fewsnet_population_row(
+    scenario: str,
+    reported: str,
+    start: str,
+    end: str,
+    low: str,
+    high: str,
+    status: str = "Collected",
+) -> dict[str, str]:
+    return {
+        "source_organization": "FEWS NET",
+        "source_document": "Food Assistance Outlook Brief",
+        "country": "Zimbabwe",
+        "country_code": "ZW",
+        "fnid": "ZW",
+        "phase": "3+",
+        "scenario": scenario,
+        "classification_scale": "IPC 3.1",
+        "projection_start": start,
+        "projection_end": end,
+        "status": status,
+        "low_value": low,
+        "high_value": high,
+        "value": low or "0.0",
+        "reporting_date": reported,
+    }
+
+
+FEWSNET_POPULATION_ROWS = [
+    fewsnet_population_row(
+        "CS", "2026-10-01", "2026-10-01", "2026-10-31", "1500000.0", "1999999.0"
+    ),
+    fewsnet_population_row(
+        "ML", "2026-10-01", "2027-04-01", "2027-04-30", "2000000.0", "2499999.0"
+    ),
+    fewsnet_population_row(
+        "PN", "2026-08-01", "2026-08-01", "2027-07-31", "2500000.0", "2999999.0"
+    ),
+    fewsnet_population_row(
+        "PN", "2024-10-01", "2024-10-01", "2025-05-31", "", "99999.0", status="Not Projected"
+    ),
+]
+
+
+def fewsnet_population_csv(rows: list[dict[str, str]] = FEWSNET_POPULATION_ROWS) -> str:
+    return _csv(FEWSNET_POPULATION_HEADER, rows)
+
+
+FEWSNET_POPULATION_CSV = fewsnet_population_csv()
+
+
 def write_cod_workbook(path: Path) -> Path:
     with pd.ExcelWriter(path) as writer:
         ADMIN1.to_excel(writer, sheet_name="zwe_admin1", index=False)
@@ -268,6 +495,8 @@ def populate_store(root: Path, **overrides: str) -> SnapshotStore:
         "ipc_zwe": IPC_CSV,
         "fewsnet_ipc_zwe": FEWSNET_IPC_CSV,
         "fewsnet_prices_zwe": FEWSNET_PRICES_CSV,
+        "cod_ps_zwe": COD_PS_CSV,
+        "fewsnet_population_zwe": FEWSNET_POPULATION_CSV,
         **overrides,
     }
     for source_id, content in csvs.items():

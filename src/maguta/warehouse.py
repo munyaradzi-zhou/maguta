@@ -20,7 +20,9 @@ from maguta.core.snapshot import SnapshotManifest, SnapshotStore
 from maguta.staging.gazetteer import FEWS_NET_ADMIN2, Gazetteer
 from maguta.staging.parsers import (
     parse_cod_admin,
+    parse_cod_population,
     parse_fewsnet_ipc,
+    parse_fewsnet_population,
     parse_fewsnet_prices,
     parse_ipc,
     parse_rainfall,
@@ -33,6 +35,7 @@ from maguta.staging.quality import (
     fewsnet_scope_issues,
     ipc_phase_issues,
     missing_admin_issues,
+    population_year_issue,
     staleness_issue,
 )
 
@@ -44,6 +47,7 @@ MAX_AGE_DAYS = {
     "ipc_zwe": 240,
     "fewsnet_ipc_zwe": 62,
     "fewsnet_prices_zwe": 62,
+    "fewsnet_population_zwe": 62,
 }
 
 
@@ -91,6 +95,8 @@ def build_warehouse(
     fews_gazetteer = Gazetteer(admin1, admin2, admin2_aliases=FEWS_NET_ADMIN2)
     fewsnet_ipc = parse_fewsnet_ipc(snapshot_path("fewsnet_ipc_zwe"), fews_gazetteer)
     fewsnet_prices = parse_fewsnet_prices(snapshot_path("fewsnet_prices_zwe"), fews_gazetteer)
+    population = parse_cod_population(snapshot_path("cod_ps_zwe"), admin2)
+    fewsnet_population = parse_fewsnet_population(snapshot_path("fewsnet_population_zwe"))
 
     tables: dict[str, tuple[pd.DataFrame, list[str]]] = {
         "admin1": (admin1, ["cod_ab_zwe"]),
@@ -101,6 +107,8 @@ def build_warehouse(
         "ipc": (ipc, ["ipc_zwe", "cod_ab_zwe"]),
         "fewsnet_ipc": (fewsnet_ipc, ["fewsnet_ipc_zwe", "cod_ab_zwe"]),
         "fewsnet_prices": (fewsnet_prices, ["fewsnet_prices_zwe", "cod_ab_zwe"]),
+        "population": (population, ["cod_ps_zwe", "cod_ab_zwe"]),
+        "fewsnet_population": (fewsnet_population, ["fewsnet_population_zwe"]),
     }
 
     now = today()
@@ -132,6 +140,13 @@ def build_warehouse(
             now,
             MAX_AGE_DAYS["fewsnet_prices_zwe"],
         ),
+        *staleness_issue(
+            "fewsnet_population_zwe",
+            fewsnet_population["reporting_month"].max().date(),
+            now,
+            MAX_AGE_DAYS["fewsnet_population_zwe"],
+        ),
+        *population_year_issue(population, now),
     ]
 
     db_path.parent.mkdir(parents=True, exist_ok=True)

@@ -11,9 +11,11 @@ from maguta.staging.schemas import (
     Admin1Schema,
     Admin2Schema,
     FewsNetIpcSchema,
+    FewsNetPopulationSchema,
     FewsNetPricesSchema,
     IpcSchema,
     MarketsSchema,
+    PopulationSchema,
     PricesSchema,
     RainfallSchema,
 )
@@ -201,3 +203,64 @@ def parse_fewsnet_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
         }
     )
     return FewsNetPricesSchema.validate(staged)
+
+
+class CoverageError(ValueError):
+    """A table that must cover every district does not."""
+
+
+def parse_cod_population(path: Path, admin2: pd.DataFrame) -> pd.DataFrame:
+    """COD-PS district CSV → population table; must cover exactly the COD-AB districts.
+
+    Population is a denominator for per capita figures and population weighted means, so a
+    missing or extra district would bias every aggregate: both stop the build.
+    """
+    raw = pd.read_csv(path, encoding="utf-8-sig")  # the file starts with a byte order mark
+    staged = pd.DataFrame(
+        {
+            "admin2_pcode": raw["ADM2_PCODE"],
+            "admin1_pcode": raw["ADM1_PCODE"],
+            "year": raw["year"],
+            "female": raw["F_TL"],
+            "male": raw["M_TL"],
+            "total": raw["T_TL"],
+            "under5": raw["T_00_04"],
+        }
+    )
+    population = PopulationSchema.validate(staged)
+    expected, found = set(admin2["pcode"]), set(population["admin2_pcode"])
+    if expected != found:
+        msg = (
+            f"population covers {len(found)} districts, COD-AB has {len(expected)}; "
+            f"missing {sorted(expected - found)[:5]}, unknown {sorted(found - expected)[:5]}"
+        )
+        raise CoverageError(msg)
+    return population
+
+
+def parse_fewsnet_population(path: Path) -> pd.DataFrame:
+    """FEWS NET ``ipcpopulationsize`` export → national Phase 3+ population ranges.
+
+    Only the low and high bounds are kept: the API's ``value`` equals the lower bound and
+    would understate need if read as a point estimate. A bound published for an estimate
+    that was not projected (status "Not Projected") is discarded.
+    """
+    raw = pd.read_csv(path, encoding="utf-8-sig")
+    if not (raw["fnid"] == "ZW").all():
+        msg = "FEWS NET population estimates are no longer national only; review the parser"
+        raise ValueError(msg)
+    collected = raw["status"] == "Collected"
+    staged = pd.DataFrame(
+        {
+            "reporting_month": pd.to_datetime(raw["reporting_date"], format="%Y-%m-%d"),
+            "scenario": raw["scenario"],
+            "projection_start": pd.to_datetime(raw["projection_start"], format="%Y-%m-%d"),
+            "projection_end": pd.to_datetime(raw["projection_end"], format="%Y-%m-%d"),
+            "phase": raw["phase"].astype(str),
+            "population_low": raw["low_value"].where(collected),
+            "population_high": raw["high_value"].where(collected),
+            "status": raw["status"],
+            "source_document": raw["source_document"],
+        }
+    )
+    return FewsNetPopulationSchema.validate(staged)

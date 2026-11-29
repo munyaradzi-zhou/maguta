@@ -251,3 +251,74 @@ class FewsNetPricesSchema(pa.DataFrameModel):
     @pa.dataframe_check
     def usd_only_with_value(cls, df: pd.DataFrame) -> pd.Series:
         return df["usd_per_common_unit"].isna() | df["value"].notna()
+
+
+class PopulationSchema(pa.DataFrameModel):
+    """COD-PS district population: one row per district and reference year."""
+
+    admin2_pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN, unique=True)
+    admin1_pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN)
+    year: Series[int] = pa.Field(ge=2000)
+    female: Series[int] = pa.Field(ge=0)
+    male: Series[int] = pa.Field(ge=0)
+    total: Series[int] = pa.Field(gt=0)
+    under5: Series[int] = pa.Field(ge=0)
+
+    class Config:
+        strict = True
+        coerce = True
+
+    @pa.dataframe_check
+    def total_is_female_plus_male(cls, df: pd.DataFrame) -> pd.Series:
+        return df["total"] == df["female"] + df["male"]
+
+    @pa.dataframe_check
+    def under5_within_total(cls, df: pd.DataFrame) -> pd.Series:
+        return df["under5"] <= df["total"]
+
+    @pa.dataframe_check
+    def nested_in_parent(cls, df: pd.DataFrame) -> pd.Series:
+        return pd.Series(
+            [c.startswith(p) for c, p in zip(df["admin2_pcode"], df["admin1_pcode"], strict=True)],
+            index=df.index,
+        )
+
+
+FEWS_NET_POPULATION_SCENARIOS = ("CS", "ML", "PN")
+
+
+class FewsNetPopulationSchema(pa.DataFrameModel):
+    """FEWS NET national population in IPC Phase 3+, as a range."""
+
+    reporting_month: Series[pa.DateTime]
+    scenario: Series[str] = pa.Field(isin=list(FEWS_NET_POPULATION_SCENARIOS))
+    projection_start: Series[pa.DateTime]
+    projection_end: Series[pa.DateTime]
+    phase: Series[str] = pa.Field(isin=["3+"])
+    population_low: Series[float] = pa.Field(nullable=True, ge=0)
+    population_high: Series[float] = pa.Field(nullable=True, gt=0)
+    status: Series[str] = pa.Field(isin=["Collected", "Not Projected"])
+    source_document: Series[str]
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = ("scenario", "reporting_month", "projection_start", "projection_end")
+
+    @pa.dataframe_check
+    def reporting_month_starts(cls, df: pd.DataFrame) -> pd.Series:
+        return pd.Series(df["reporting_month"].dt.day == 1)
+
+    @pa.dataframe_check
+    def projection_ordered(cls, df: pd.DataFrame) -> pd.Series:
+        return df["projection_end"] >= df["projection_start"]
+
+    @pa.dataframe_check
+    def range_iff_collected(cls, df: pd.DataFrame) -> pd.Series:
+        """Both bounds are present exactly when the estimate was collected."""
+        both = df["population_low"].notna() & df["population_high"].notna()
+        return both == (df["status"] == "Collected")
+
+    @pa.dataframe_check
+    def range_ordered(cls, df: pd.DataFrame) -> pd.Series:
+        return df["population_low"].isna() | (df["population_high"] >= df["population_low"])
