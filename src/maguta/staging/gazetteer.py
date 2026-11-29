@@ -1,0 +1,94 @@
+"""Resolve administrative names to OCHA P-codes, exactly or through documented aliases.
+
+Matching is deliberately strict: names are compared after case folding and removing
+punctuation and spaces, and any remaining difference must be listed in ``ALIASES`` with
+the reason. Fuzzy matching is avoided because a wrong district silently corrupts figures.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+
+import pandas as pd
+
+# normalised source name -> normalised COD name, each with the reason it is needed.
+ALIASES: Mapping[str, str] = {
+    # COD-AB v01 merges Centenary and Muzarabani: Muzarabani district was formerly Centenary.
+    "centenary": "centenarymuzarabani",
+    "muzarabani": "centenarymuzarabani",
+}
+
+_NON_ALNUM = re.compile(r"[^0-9a-z]")
+
+
+class UnresolvedNameError(LookupError):
+    """One or more administrative names could not be matched to a P-code."""
+
+
+def normalise(name: str) -> str:
+    """Case fold and strip everything except letters and digits."""
+    return _NON_ALNUM.sub("", name.casefold())
+
+
+def _key(name: str) -> str:
+    key = normalise(name)
+    return ALIASES.get(key, key)
+
+
+class Gazetteer:
+    """Lookup of admin 1 and admin 2 P-codes by name."""
+
+    def __init__(self, admin1: pd.DataFrame, admin2: pd.DataFrame) -> None:
+        """``admin1``: columns pcode, name. ``admin2``: columns pcode, name, admin1_pcode."""
+        self._admin1: dict[str, str] = {
+            _key(str(n)): str(p) for n, p in zip(admin1["name"], admin1["pcode"], strict=True)
+        }
+        names1 = {str(p): str(n) for p, n in zip(admin1["pcode"], admin1["name"], strict=True)}
+        self._admin2: dict[tuple[str, str], str] = {
+            (_key(names1[str(parent)]), _key(str(name))): str(pcode)
+            for name, pcode, parent in zip(
+                admin2["name"], admin2["pcode"], admin2["admin1_pcode"], strict=True
+            )
+        }
+
+    def admin1(self, name: str) -> str:
+        """P-code of a province."""
+        try:
+            return self._admin1[_key(name)]
+        except KeyError:
+            msg = f"unknown admin 1 name {name!r}"
+            raise UnresolvedNameError(msg) from None
+
+    def admin2(self, admin1_name: str, admin2_name: str) -> str:
+        """P-code of a district, disambiguated by its province."""
+        try:
+            return self._admin2[(_key(admin1_name), _key(admin2_name))]
+        except KeyError:
+            msg = f"unknown admin 2 name {admin2_name!r} in {admin1_name!r}"
+            raise UnresolvedNameError(msg) from None
+
+    def resolve(
+        self, admin1_names: pd.Series, admin2_names: pd.Series
+    ) -> tuple[pd.Series, pd.Series]:
+        """Vectorised resolution. Missing names stay missing; unknown names raise, all listed."""
+        unresolved: set[str] = set()
+        p1: list[str | None] = []
+        p2: list[str | None] = []
+        for a1, a2 in zip(admin1_names, admin2_names, strict=True):
+            code1 = code2 = None
+            if isinstance(a1, str):
+                try:
+                    code1 = self.admin1(a1)
+                    if isinstance(a2, str):
+                        code2 = self.admin2(a1, a2)
+                except UnresolvedNameError as exc:
+                    unresolved.add(str(exc))
+            p1.append(code1)
+            p2.append(code2)
+        if unresolved:
+            raise UnresolvedNameError("; ".join(sorted(unresolved)))
+        index = admin1_names.index
+        return pd.Series(p1, index=index, dtype="object"), pd.Series(
+            p2, index=index, dtype="object"
+        )
