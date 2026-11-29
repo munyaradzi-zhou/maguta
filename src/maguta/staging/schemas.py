@@ -1,0 +1,145 @@
+"""Pandera contracts for every staged table. A failing contract stops the build."""
+
+from __future__ import annotations
+
+import pandas as pd
+import pandera.pandas as pa
+from pandera.typing import Series
+
+from maguta.core.result import PCODE_PATTERN
+
+# Zimbabwe's bounding box, with a small margin.
+LATITUDE_BOUNDS = {"min_value": -22.6, "max_value": -15.4}
+LONGITUDE_BOUNDS = {"min_value": 25.0, "max_value": 33.2}
+
+CURRENCIES = ("USD", "ZWL", "ZWG")
+IPC_PHASES = ("1", "2", "3", "4", "5", "3+", "all")
+IPC_VALIDITY = ("current", "first projection", "second projection")
+
+
+class Admin1Schema(pa.DataFrameModel):
+    pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN, unique=True)
+    name: Series[str] = pa.Field(str_length={"min_value": 1})
+
+    class Config:
+        strict = True
+        coerce = True
+
+
+class Admin2Schema(pa.DataFrameModel):
+    pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN, unique=True)
+    name: Series[str] = pa.Field(str_length={"min_value": 1})
+    admin1_pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN)
+
+    class Config:
+        strict = True
+        coerce = True
+
+    @pa.dataframe_check
+    def nested_in_parent(cls, df: pd.DataFrame) -> pd.Series:
+        """An admin 2 P-code starts with its admin 1 P-code."""
+        return pd.Series(
+            [c.startswith(p) for c, p in zip(df["pcode"], df["admin1_pcode"], strict=True)],
+            index=df.index,
+        )
+
+
+class MarketsSchema(pa.DataFrameModel):
+    market_id: Series[int] = pa.Field(ge=0, unique=True)
+    market: Series[str]
+    admin1_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    admin2_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    latitude: Series[float] = pa.Field(nullable=True, in_range=LATITUDE_BOUNDS)
+    longitude: Series[float] = pa.Field(nullable=True, in_range=LONGITUDE_BOUNDS)
+
+    class Config:
+        strict = True
+        coerce = True
+
+
+class PricesSchema(pa.DataFrameModel):
+    date: Series[pa.DateTime]
+    market_id: Series[int] = pa.Field(ge=0)
+    market: Series[str]
+    admin1_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    admin2_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    category: Series[str]
+    commodity: Series[str]
+    commodity_id: Series[int] = pa.Field(ge=0)
+    unit: Series[str]
+    unit_std: Series[str] = pa.Field(nullable=True, isin=["kg", "l"])
+    unit_qty: Series[float] = pa.Field(nullable=True, gt=0)
+    pricetype: Series[str] = pa.Field(isin=["Retail", "Wholesale"])
+    priceflag: Series[str] = pa.Field(isin=["actual", "aggregate", "forecast"])
+    currency: Series[str] = pa.Field(isin=list(CURRENCIES))
+    price: Series[float] = pa.Field(gt=0)
+    usd_price: Series[float] = pa.Field(gt=0)
+    usd_per_std_unit: Series[float] = pa.Field(nullable=True, gt=0)
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = (
+            "date",
+            "market_id",
+            "commodity_id",
+            "unit",
+            "pricetype",
+            "priceflag",
+            "currency",
+        )
+
+    @pa.dataframe_check
+    def standard_unit_complete(cls, df: pd.DataFrame) -> pd.Series:
+        """unit_std, unit_qty and usd_per_std_unit are either all present or all missing."""
+        present = df[["unit_std", "unit_qty", "usd_per_std_unit"]].notna()
+        return present.all(axis=1) | (~present).all(axis=1)
+
+
+class RainfallSchema(pa.DataFrameModel):
+    date: Series[pa.DateTime]
+    adm_level: Series[int] = pa.Field(isin=[1, 2])
+    pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN)
+    rfh: Series[float] = pa.Field(ge=0, description="Dekadal rainfall, mm")
+    rfh_avg: Series[float] = pa.Field(ge=0, nullable=True, description="Long term mean, mm")
+    r1h: Series[float] = pa.Field(ge=0, nullable=True, description="1 month rolling, mm")
+    r1h_avg: Series[float] = pa.Field(ge=0, nullable=True)
+    r3h: Series[float] = pa.Field(ge=0, nullable=True, description="3 month rolling, mm")
+    r3h_avg: Series[float] = pa.Field(ge=0, nullable=True)
+    rfq: Series[float] = pa.Field(ge=0, nullable=True, description="Anomaly, % of mean")
+    r1q: Series[float] = pa.Field(ge=0, nullable=True)
+    r3q: Series[float] = pa.Field(ge=0, nullable=True)
+    version: Series[str] = pa.Field(isin=["final", "prelim"])
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = ("date", "adm_level", "pcode")
+
+    @pa.check("date")
+    def dekad_start(cls, date: pd.Series) -> pd.Series:
+        """Dekads start on the 1st, 11th and 21st."""
+        is_dekad_start: pd.Series = date.dt.day.isin([1, 11, 21])
+        return is_dekad_start
+
+
+class IpcSchema(pa.DataFrameModel):
+    analysis_month: Series[pa.DateTime]
+    admin1_pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN)
+    admin2_pcode: Series[str] = pa.Field(str_matches=PCODE_PATTERN)
+    area: Series[str]
+    validity: Series[str] = pa.Field(isin=list(IPC_VALIDITY))
+    period_start: Series[pa.DateTime]
+    period_end: Series[pa.DateTime]
+    phase: Series[str] = pa.Field(isin=list(IPC_PHASES))
+    population: Series[int] = pa.Field(ge=0)
+    share: Series[float] = pa.Field(in_range={"min_value": 0.0, "max_value": 1.0})
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = ("analysis_month", "area", "validity", "phase")
+
+    @pa.dataframe_check
+    def period_ordered(cls, df: pd.DataFrame) -> pd.Series:
+        return df["period_end"] >= df["period_start"]

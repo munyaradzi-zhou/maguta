@@ -1,0 +1,106 @@
+"""Data quality checks that describe source quirks rather than reject the data.
+
+Contract violations (schemas) stop the build. The checks here flag properties of the
+source that analysts should know about, for example rounding in published figures or
+stale publication dates. They are stored with the warehouse and surfaced in briefs.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from enum import StrEnum
+
+import pandas as pd
+from pydantic import BaseModel, ConfigDict
+
+IPC_PHASE_SUM_TOLERANCE = 0.05
+
+
+class Severity(StrEnum):
+    INFO = "info"
+    WARNING = "warning"
+
+
+class QualityIssue(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source_id: str
+    check_id: str
+    severity: Severity
+    affected_rows: int
+    detail: str
+
+
+def ipc_phase_issues(ipc: pd.DataFrame) -> list[QualityIssue]:
+    """Phase 3+ must equal phases 3, 4 and 5; phases 1 to 5 should be close to the total."""
+    keys = ["analysis_month", "area", "validity"]
+    wide = ipc.pivot_table(index=keys, columns="phase", values="population", aggfunc="sum")
+    issues: list[QualityIssue] = []
+
+    three_plus_gap = wide[["3", "4", "5"]].sum(axis=1) - wide["3+"]
+    bad = int((three_plus_gap != 0).sum())
+    if bad:
+        issues.append(
+            QualityIssue(
+                source_id="ipc_zwe",
+                check_id="ipc.phase3plus_consistency",
+                severity=Severity.WARNING,
+                affected_rows=bad,
+                detail="Phase 3+ population differs from the sum of phases 3, 4 and 5.",
+            )
+        )
+
+    total = wide["all"]
+    relative_gap = (wide[["1", "2", "3", "4", "5"]].sum(axis=1) - total).abs() / total
+    over = int((relative_gap > IPC_PHASE_SUM_TOLERANCE).sum())
+    if over:
+        issues.append(
+            QualityIssue(
+                source_id="ipc_zwe",
+                check_id="ipc.phase_sum_rounding",
+                severity=Severity.INFO,
+                affected_rows=over,
+                detail=(
+                    f"Phases 1 to 5 differ from the area total by more than "
+                    f"{IPC_PHASE_SUM_TOLERANCE:.0%} (max {relative_gap.max():.1%}); "
+                    "published phase populations are rounded independently."
+                ),
+            )
+        )
+    return issues
+
+
+def missing_admin_issues(table: pd.DataFrame, source_id: str) -> list[QualityIssue]:
+    """Rows without an admin 1 P-code cannot be placed on a map or aggregated by area."""
+    missing = int(table["admin1_pcode"].isna().sum())
+    if not missing:
+        return []
+    return [
+        QualityIssue(
+            source_id=source_id,
+            check_id="admin.missing_location",
+            severity=Severity.INFO,
+            affected_rows=missing,
+            detail="Rows without an administrative location; usable nationally only.",
+        )
+    ]
+
+
+def staleness_issue(
+    source_id: str, latest: date, today: date, max_age_days: int
+) -> list[QualityIssue]:
+    """Flag a source whose latest observation is older than ``max_age_days``."""
+    age = (today - latest).days
+    if age <= max_age_days:
+        return []
+    return [
+        QualityIssue(
+            source_id=source_id,
+            check_id="freshness.stale",
+            severity=Severity.WARNING,
+            affected_rows=0,
+            detail=(
+                f"Latest observation {latest.isoformat()} is {age} days old (limit {max_age_days})."
+            ),
+        )
+    ]

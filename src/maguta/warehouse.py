@@ -1,0 +1,144 @@
+"""Build the DuckDB warehouse from the latest snapshot of every staged source.
+
+The build is all or nothing: it writes to a temporary file and replaces the warehouse only
+when every table has passed its contract. A ``lineage`` table records which snapshot each
+table came from, and a ``quality_issues`` table records known source quirks.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+
+from maguta.core.snapshot import SnapshotManifest, SnapshotStore
+from maguta.staging.gazetteer import Gazetteer
+from maguta.staging.parsers import (
+    parse_cod_admin,
+    parse_ipc,
+    parse_rainfall,
+    parse_wfp_markets,
+    parse_wfp_prices,
+)
+from maguta.staging.quality import (
+    QualityIssue,
+    ipc_phase_issues,
+    missing_admin_issues,
+    staleness_issue,
+)
+
+# Freshness limits per source, in days since the latest observation.
+MAX_AGE_DAYS = {"wfp_prices_zwe": 62, "rainfall_zwe": 30, "ipc_zwe": 240}
+
+
+class MissingSnapshotError(LookupError):
+    """A required source has never been fetched."""
+
+
+@dataclass
+class BuildReport:
+    db_path: Path
+    tables: dict[str, int] = field(default_factory=dict)
+    lineage: dict[str, str] = field(default_factory=dict)
+    issues: list[QualityIssue] = field(default_factory=list)
+
+
+def latest_snapshot(store: SnapshotStore, source_id: str) -> SnapshotManifest:
+    """Most recently retrieved snapshot of ``source_id``."""
+    manifests = store.list_manifests(source_id)
+    if not manifests:
+        msg = f"no snapshot for {source_id!r}; run `maguta fetch {source_id}` first"
+        raise MissingSnapshotError(msg)
+    return manifests[-1]
+
+
+def build_warehouse(
+    store: SnapshotStore,
+    db_path: Path,
+    today: Callable[[], date] = lambda: datetime.now(UTC).date(),
+) -> BuildReport:
+    """Stage every source and write the warehouse atomically."""
+    report = BuildReport(db_path=db_path)
+
+    def snapshot_path(source_id: str) -> Path:
+        manifest = latest_snapshot(store, source_id)
+        store.read_bytes(manifest.snapshot_id)  # verifies integrity before use
+        report.lineage[source_id] = manifest.snapshot_id
+        return store.path(manifest.snapshot_id)
+
+    admin1, admin2 = parse_cod_admin(snapshot_path("cod_ab_zwe"))
+    gazetteer = Gazetteer(admin1, admin2)
+    markets = parse_wfp_markets(snapshot_path("wfp_markets_zwe"), gazetteer)
+    prices = parse_wfp_prices(snapshot_path("wfp_prices_zwe"), gazetteer)
+    rainfall = parse_rainfall(snapshot_path("rainfall_zwe"))
+    ipc = parse_ipc(snapshot_path("ipc_zwe"), gazetteer)
+
+    tables: dict[str, tuple[pd.DataFrame, list[str]]] = {
+        "admin1": (admin1, ["cod_ab_zwe"]),
+        "admin2": (admin2, ["cod_ab_zwe"]),
+        "markets": (markets, ["wfp_markets_zwe", "cod_ab_zwe"]),
+        "prices": (prices, ["wfp_prices_zwe", "cod_ab_zwe"]),
+        "rainfall": (rainfall, ["rainfall_zwe"]),
+        "ipc": (ipc, ["ipc_zwe", "cod_ab_zwe"]),
+    }
+
+    now = today()
+    report.issues = [
+        *ipc_phase_issues(ipc),
+        *missing_admin_issues(prices, "wfp_prices_zwe"),
+        *missing_admin_issues(markets, "wfp_markets_zwe"),
+        *staleness_issue(
+            "wfp_prices_zwe", prices["date"].max().date(), now, MAX_AGE_DAYS["wfp_prices_zwe"]
+        ),
+        *staleness_issue(
+            "rainfall_zwe", rainfall["date"].max().date(), now, MAX_AGE_DAYS["rainfall_zwe"]
+        ),
+        *staleness_issue(
+            "ipc_zwe", ipc["analysis_month"].max().date(), now, MAX_AGE_DAYS["ipc_zwe"]
+        ),
+    ]
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = db_path.with_suffix(".building.duckdb")
+    tmp_path.unlink(missing_ok=True)
+    built_at = datetime.now(UTC)
+    try:
+        _write(tmp_path, tables, report, built_at)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    os.replace(tmp_path, db_path)
+    return report
+
+
+def _write(
+    path: Path,
+    tables: dict[str, tuple[pd.DataFrame, list[str]]],
+    report: BuildReport,
+    built_at: datetime,
+) -> None:
+    with duckdb.connect(str(path)) as con:
+        for name, (frame, sources) in tables.items():
+            con.register("frame", frame)
+            con.execute(f"CREATE TABLE {name} AS SELECT * FROM frame")
+            con.unregister("frame")
+            report.tables[name] = len(frame)
+            con.execute(
+                "CREATE TABLE IF NOT EXISTS lineage "
+                "(table_name VARCHAR, source_id VARCHAR, snapshot_id VARCHAR, built_at TIMESTAMPTZ)"
+            )
+            con.executemany(
+                "INSERT INTO lineage VALUES (?, ?, ?, ?)",
+                [(name, s, report.lineage[s], built_at) for s in sources],
+            )
+        issues = pd.DataFrame(
+            [i.model_dump(mode="json") for i in report.issues],
+            columns=list(QualityIssue.model_fields),
+        )
+        con.register("issues", issues)
+        con.execute("CREATE TABLE quality_issues AS SELECT * FROM issues")

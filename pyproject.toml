@@ -17,6 +17,7 @@ dependencies = [
   "pyarrow>=16",
   "typer>=0.12",
   "truststore>=0.9",
+  "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -60,12 +61,19 @@ ignore = ["PLR0913"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLR2004"]
+"tests/staging_fixtures.py" = ["E501"]  # CSV rows copied verbatim from real source headers
+"src/maguta/staging/schemas.py" = ["N805"]  # pandera checks are classmethods taking cls
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# pandera turns check methods into classmethods via its decorators
+module = ["maguta.staging.schemas"]
+disable_error_code = ["misc"]
 
 [[tool.mypy.overrides]]
 module = ["pandera.*", "duckdb.*"]

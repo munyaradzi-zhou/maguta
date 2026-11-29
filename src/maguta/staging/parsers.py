@@ -1,0 +1,112 @@
+"""One parser per source: raw snapshot file in, validated staged DataFrame out."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+from maguta.staging.gazetteer import Gazetteer
+from maguta.staging.schemas import (
+    Admin1Schema,
+    Admin2Schema,
+    IpcSchema,
+    MarketsSchema,
+    PricesSchema,
+    RainfallSchema,
+)
+from maguta.staging.units import parse_unit
+
+
+def parse_cod_admin(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """OCHA COD-AB workbook → (admin1, admin2) tables."""
+    raw1 = pd.read_excel(path, sheet_name="zwe_admin1")
+    raw2 = pd.read_excel(path, sheet_name="zwe_admin2")
+    admin1 = raw1.rename(columns={"adm1_pcode": "pcode", "adm1_name": "name"})[["pcode", "name"]]
+    admin2 = raw2.rename(
+        columns={"adm2_pcode": "pcode", "adm2_name": "name", "adm1_pcode": "admin1_pcode"}
+    )[["pcode", "name", "admin1_pcode"]]
+    return Admin1Schema.validate(admin1), Admin2Schema.validate(admin2)
+
+
+def parse_wfp_markets(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+    """WFP markets CSV → markets table with P-codes."""
+    raw = pd.read_csv(path)
+    admin1, admin2 = gazetteer.resolve(raw["admin1"], raw["admin2"])
+    staged = pd.DataFrame(
+        {
+            "market_id": raw["market_id"],
+            "market": raw["market"],
+            "admin1_pcode": admin1,
+            "admin2_pcode": admin2,
+            "latitude": raw["latitude"],
+            "longitude": raw["longitude"],
+        }
+    )
+    return MarketsSchema.validate(staged)
+
+
+def parse_wfp_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+    """WFP food prices CSV → prices table with P-codes and standard unit prices.
+
+    The original currency and unit are kept. ``usd_per_std_unit`` is the USD price per kg
+    or per litre, present only when the unit is a convertible mass or volume.
+    """
+    raw = pd.read_csv(path)
+    admin1, admin2 = gazetteer.resolve(raw["admin1"], raw["admin2"])
+    units = [parse_unit(u) for u in raw["unit"]]
+    unit_std = pd.Series([u.unit if u else None for u in units], index=raw.index, dtype="object")
+    unit_qty = pd.Series(
+        [u.quantity if u else None for u in units], index=raw.index, dtype="float64"
+    )
+    staged = pd.DataFrame(
+        {
+            "date": pd.to_datetime(raw["date"], format="%Y-%m-%d"),
+            "market_id": raw["market_id"],
+            "market": raw["market"],
+            "admin1_pcode": admin1,
+            "admin2_pcode": admin2,
+            "category": raw["category"],
+            "commodity": raw["commodity"],
+            "commodity_id": raw["commodity_id"],
+            "unit": raw["unit"],
+            "unit_std": unit_std,
+            "unit_qty": unit_qty,
+            "pricetype": raw["pricetype"],
+            "priceflag": raw["priceflag"],
+            "currency": raw["currency"],
+            "price": raw["price"],
+            "usd_price": raw["usdprice"],
+            "usd_per_std_unit": raw["usdprice"] / unit_qty,
+        }
+    )
+    return PricesSchema.validate(staged)
+
+
+def parse_rainfall(path: Path) -> pd.DataFrame:
+    """CHIRPS subnational rainfall CSV → rainfall table (admin 1 and admin 2 rows)."""
+    raw = pd.read_csv(path)
+    staged = raw.drop(columns=["adm_id", "n_pixels"]).rename(columns={"PCODE": "pcode"})
+    staged["date"] = pd.to_datetime(staged["date"], format="%Y-%m-%d")
+    return RainfallSchema.validate(staged)
+
+
+def parse_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+    """IPC area level long CSV → IPC table with P-codes."""
+    raw = pd.read_csv(path, dtype={"Phase": "str"})
+    admin1, admin2 = gazetteer.resolve(raw["Level 1"], raw["Area"])
+    staged = pd.DataFrame(
+        {
+            "analysis_month": pd.to_datetime(raw["Date of analysis"], format="%b %Y"),
+            "admin1_pcode": admin1,
+            "admin2_pcode": admin2,
+            "area": raw["Area"],
+            "validity": raw["Validity period"],
+            "period_start": pd.to_datetime(raw["From"], format="%Y-%m-%d"),
+            "period_end": pd.to_datetime(raw["To"], format="%Y-%m-%d"),
+            "phase": raw["Phase"],
+            "population": raw["Number"],
+            "share": raw["Percentage"],
+        }
+    )
+    return IpcSchema.validate(staged)
