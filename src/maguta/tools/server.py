@@ -9,12 +9,14 @@ Run over stdio with ``maguta mcp``.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from maguta.knowledge.query import ReadOnlyCypherError
+from maguta.knowledge.reports import ReportIndex
 from maguta.tools.lookups import Lookups
 
 INSTRUCTIONS = (
@@ -22,10 +24,11 @@ INSTRUCTIONS = (
     "the value with its unit, period and output_id, and never state a figure no tool "
     "returned. Resolve names with find_place first; figures are keyed by OCHA P-code."
 )
+MIN_PASSAGES = 3  # one passage is too narrow to judge relevance or recency from
 _READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 
 
-def build_server(lookups: Lookups) -> MCPServer:
+def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPServer:
     server: MCPServer = MCPServer(name="maguta", instructions=INSTRUCTIONS)
 
     @server.tool(annotations=_READ_ONLY)
@@ -87,5 +90,24 @@ def build_server(lookups: Lookups) -> MCPServer:
         except ReadOnlyCypherError as exc:
             return {"error": str(exc)}
         return {"rows": rows, "truncated": truncated}
+
+    if reports is not None:
+
+        @server.tool(annotations=_READ_ONLY)
+        def search_reports(
+            query: str, pcode: str | None = None, since: str | None = None, limit: int = 5
+        ) -> list[dict[str, Any]]:
+            """Search FEWS NET Zimbabwe reports for passages (hybrid: meaning and keywords).
+
+            pcode keeps passages naming that place (a district also matches its province);
+            since (YYYY-MM-DD) keeps reports from that month on. Each passage has a
+            passage_id to cite like an output_id, its report title, url, month and section.
+            Quote report wording exactly, in double quotes; attribute it to FEWS NET and
+            name the report month. For current conditions pass since (e.g. six months back)
+            so older seasons do not answer for this one.
+            """
+            places = [pcode, *lookups.parents(pcode)] if pcode else []
+            start = date.fromisoformat(since) if since else None
+            return reports.search(query, places, start, max(MIN_PASSAGES, min(limit, 10)))
 
     return server

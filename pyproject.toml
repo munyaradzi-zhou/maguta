@@ -23,12 +23,12 @@ dependencies = [
   "mcp>=1.2",
   "openai>=1.40",
   "langgraph>=0.2",
+  "qdrant-client>=1.10",
 ]
 
 [project.optional-dependencies]
 geo = ["geopandas>=1.0"]
 forecast = ["statsmodels>=0.14", "lightgbm>=4.3", "mapie>=0.8"]
-knowledge = ["qdrant-client>=1.10"]
 serve = ["fastapi>=0.111", "uvicorn>=0.30", "jinja2>=3.1", "playwright>=1.45", "langfuse>=2.36"]
 
 [project.scripts]
@@ -86,6 +86,8 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --cov=maguta --cov-report=term-missing"
 markers = ["live: hits real external APIs (deselected in CI)"]
+# In process Qdrant (tests) ignores payload indexes; the server uses them.
+filterwarnings = ["ignore:Payload indexes have no effect:UserWarning"]
 
 [tool.coverage.run]
 branch = true

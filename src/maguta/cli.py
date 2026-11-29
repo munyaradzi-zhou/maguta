@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -11,8 +12,9 @@ import httpx
 import neo4j
 import pandas as pd
 import typer
+from qdrant_client import QdrantClient
 
-from maguta.agent.azure import AzureChat, ModelNotConfiguredError
+from maguta.agent.azure import AzureChat, AzureEmbedder, ModelNotConfiguredError
 from maguta.agent.lookup import Answer, LookupAgent
 from maguta.agent.planner import Planner, Step
 from maguta.analytics.alps import alps_by_market, monthly_usd_prices
@@ -33,9 +35,11 @@ from maguta.ingest.fetch import (
 from maguta.ingest.fewsnet import FewsNetClient, IncompleteExportError
 from maguta.ingest.hdx import HdxClient
 from maguta.ingest.http import build_client
+from maguta.ingest.reports import FewsNetReports
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.knowledge.graph import build_payload, load_graph
+from maguta.knowledge.reports import ReportIndex, build_passages
 from maguta.provenance.answer import write_answer_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
 from maguta.tools.lookups import Lookups
@@ -50,7 +54,10 @@ from maguta.warehouse import (
 # An ALPS reading this many months behind the newest one is marked stale.
 STALE_AFTER_MONTHS = 3
 
-_PUBLIC = frozenset({Access.HDX, Access.FEWS_NET, Access.WORLD_BANK, Access.FAOSTAT})
+_PUBLIC = frozenset(
+    {Access.HDX, Access.FEWS_NET, Access.WORLD_BANK, Access.FAOSTAT, Access.FEWS_NET_REPORTS}
+)
+REPORTS_FROM = date(2019, 1, 1)  # same start as the FEWS NET classification series
 
 
 def _fewsnet_auth() -> httpx.BasicAuth | None:
@@ -102,6 +109,15 @@ def fetch(
 
         for source_id in ids:
             spec = get_source(source_id)
+            if spec.access is Access.FEWS_NET_REPORTS:
+                today = date.today()
+                new, empty = FewsNetReports(client).fetch(
+                    store, REPORTS_FROM, date(today.year, today.month, 1)
+                )
+                typer.echo(
+                    f"ok    {source_id:<18} {len(new)} new reports ({empty} months without one)"
+                )
+                continue
             try:
                 manifest = fetch_one(spec)
             except (
@@ -326,11 +342,47 @@ def graph() -> None:
     typer.echo(f"bundles in {settings.data_dir / 'bundles'}")
 
 
+def _report_index() -> ReportIndex | None:
+    """The report index when an embedding deployment is configured, else None."""
+    settings = get_settings()
+    try:
+        embedder = AzureEmbedder(settings)
+    except ModelNotConfiguredError:
+        return None
+    return ReportIndex(QdrantClient(url=settings.qdrant_url), embedder)
+
+
+@app.command()
+def index() -> None:
+    """Split the stored FEWS NET reports into passages and rebuild the Qdrant index."""
+    settings = get_settings()
+    store = SnapshotStore(settings.data_dir / "snapshots")
+    frames, _ = _tables("admin1", "admin2")
+    items, skipped = build_passages(store, frames["admin1"], frames["admin2"])
+    if not items:
+        typer.secho(
+            "no reports stored: run `maguta fetch fewsnet_reports_zwe`",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    try:
+        embedder = AzureEmbedder(settings)
+    except ModelNotConfiguredError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    n = ReportIndex(QdrantClient(url=settings.qdrant_url), embedder).build(items)
+    reports = len({p.url for p in items})
+    typer.echo(f"indexed {n} passages from {reports} reports; {embedder.tokens:,} embedding tokens")
+    for url in skipped:
+        typer.secho(f"skipped (not a report page): {url}", fg=typer.colors.YELLOW)
+
+
 @app.command()
 def mcp() -> None:
     """Serve the Maguta lookup tools over MCP (stdio), for any MCP client."""
     with _driver() as driver:
-        build_server(Lookups(driver, get_settings().neo4j_database)).run("stdio")
+        build_server(Lookups(driver, get_settings().neo4j_database), _report_index()).run("stdio")
 
 
 def _step_record(step: Step, answer: Answer | None) -> dict[str, Any]:
@@ -360,7 +412,8 @@ def ask(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
     with _driver() as driver:
-        agent = LookupAgent(build_server(Lookups(driver, get_settings().neo4j_database)), model)
+        server = build_server(Lookups(driver, get_settings().neo4j_database), _report_index())
+        agent = LookupAgent(server, model)
         steps: list[dict[str, Any]] = []
         if plan:
             planned = Planner(agent, model).answer(question)

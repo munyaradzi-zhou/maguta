@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     azure_openai_endpoint: str | None = None
     azure_openai_api_key: SecretStr | None = None
     azure_openai_chat_deployment: str | None = None
+    azure_openai_embedding_deployment: str | None = None
+    embedding_dimensions: int = 1024  # text-embedding-3 vectors shortened server side
+
+    # Report passage index. Local: `docker compose up -d qdrant`.
+    qdrant_url: str = "http://localhost:6333"
 
 
 @lru_cache(maxsize=1)
