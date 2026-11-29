@@ -26,6 +26,7 @@ def test_build_creates_all_tables_with_lineage(tmp_path: Path) -> None:
         "rainfall": 2,
         "ipc": 14,
         "fewsnet_ipc": 5,
+        "fewsnet_prices": 5,
     }
     with duckdb.connect(str(db), read_only=True) as con:
         lineage = con.execute(

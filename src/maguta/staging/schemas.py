@@ -199,3 +199,55 @@ class FewsNetIpcSchema(pa.DataFrameModel):
     def zones_located(cls, df: pd.DataFrame) -> pd.Series:
         """Livelihood zones always sit in a district; parks and national rows never do."""
         return df["admin2_pcode"].notna() == (df["unit_type"] == "fsc_admin_lhz")
+
+
+FEWS_NET_CURRENCIES = ("USD", "ZAR", "ZWL", "ZWL_cash", "ZWG_cash")
+FEWS_NET_PRICE_STATUSES = ("Collected", "Not Available", "Not Collected", "Missing Historic Data")
+
+
+class FewsNetPricesSchema(pa.DataFrameModel):
+    """FEWS NET raw retail prices: one row per data series and period."""
+
+    id: Series[int] = pa.Field(unique=True)
+    dataseries: Series[int]
+    period_date: Series[pa.DateTime]
+    start_date: Series[pa.DateTime]
+    fnid: Series[str] = pa.Field(str_matches=r"^ZW")
+    market: Series[str]
+    admin1_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    admin2_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
+    latitude: Series[float] = pa.Field(nullable=True, in_range=LATITUDE_BOUNDS)
+    longitude: Series[float] = pa.Field(nullable=True, in_range=LONGITUDE_BOUNDS)
+    cpcv2: Series[str]
+    product: Series[str]
+    product_source: Series[str] = pa.Field(isin=["Local", "Import"])
+    price_type: Series[str] = pa.Field(isin=["Retail", "Wholesale"])
+    unit: Series[str]
+    unit_type: Series[str] = pa.Field(isin=["Weight", "Volume", "Item"])
+    currency: Series[str] = pa.Field(isin=list(FEWS_NET_CURRENCIES))
+    status: Series[str] = pa.Field(isin=list(FEWS_NET_PRICE_STATUSES))
+    value: Series[float] = pa.Field(nullable=True, gt=0)
+    common_unit: Series[str] = pa.Field(isin=["kg", "L", "ea"])
+    exchange_rate: Series[float] = pa.Field(nullable=True, gt=0)
+    price_per_common_unit: Series[float] = pa.Field(nullable=True, gt=0)
+    usd_per_common_unit: Series[float] = pa.Field(nullable=True, gt=0)
+    collection_schedule: Series[str] = pa.Field(isin=["Weekly", "Monthly"])
+    source_document: Series[str]
+
+    class Config:
+        strict = True
+        coerce = True
+        unique = ("dataseries", "period_date")
+
+    @pa.dataframe_check
+    def period_after_start(cls, df: pd.DataFrame) -> pd.Series:
+        return df["period_date"] >= df["start_date"]
+
+    @pa.dataframe_check
+    def value_iff_collected(cls, df: pd.DataFrame) -> pd.Series:
+        """A price is published exactly when the status says it was collected."""
+        return df["value"].notna() == (df["status"] == "Collected")
+
+    @pa.dataframe_check
+    def usd_only_with_value(cls, df: pd.DataFrame) -> pd.Series:
+        return df["usd_per_common_unit"].isna() | df["value"].notna()
