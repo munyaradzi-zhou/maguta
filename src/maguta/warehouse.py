@@ -20,20 +20,28 @@ from maguta.core.snapshot import SnapshotManifest, SnapshotStore
 from maguta.staging.gazetteer import FEWS_NET_ADMIN2, Gazetteer
 from maguta.staging.parsers import (
     parse_cod_admin,
+    parse_cod_population,
+    parse_faostat,
     parse_fewsnet_ipc,
+    parse_fewsnet_population,
     parse_fewsnet_prices,
     parse_ipc,
     parse_rainfall,
     parse_wfp_markets,
     parse_wfp_prices,
+    parse_worldbank,
 )
 from maguta.staging.quality import (
     QualityIssue,
+    faostat_rounding_issues,
     fewsnet_price_usd_issues,
     fewsnet_scope_issues,
     ipc_phase_issues,
     missing_admin_issues,
+    population_cross_source_issue,
+    population_year_issue,
     staleness_issue,
+    worldbank_lag_issues,
 )
 
 # Freshness limits per source, in days since the latest observation.
@@ -44,7 +52,12 @@ MAX_AGE_DAYS = {
     "ipc_zwe": 240,
     "fewsnet_ipc_zwe": 62,
     "fewsnet_prices_zwe": 62,
+    "fewsnet_population_zwe": 62,
 }
+
+
+# FAOSTAT bulk sources staged into one table, by dataset code.
+FAOSTAT_SOURCES = {"faostat_cpi": "CP", "faostat_food_security": "FS", "faostat_production": "QCL"}
 
 
 class MissingSnapshotError(LookupError):
@@ -91,6 +104,16 @@ def build_warehouse(
     fews_gazetteer = Gazetteer(admin1, admin2, admin2_aliases=FEWS_NET_ADMIN2)
     fewsnet_ipc = parse_fewsnet_ipc(snapshot_path("fewsnet_ipc_zwe"), fews_gazetteer)
     fewsnet_prices = parse_fewsnet_prices(snapshot_path("fewsnet_prices_zwe"), fews_gazetteer)
+    population = parse_cod_population(snapshot_path("cod_ps_zwe"), admin2)
+    fewsnet_population = parse_fewsnet_population(snapshot_path("fewsnet_population_zwe"))
+    worldbank = parse_worldbank(snapshot_path("worldbank_zwe"))
+    faostat = pd.concat(
+        [
+            parse_faostat(snapshot_path(source_id), code)
+            for source_id, code in FAOSTAT_SOURCES.items()
+        ],
+        ignore_index=True,
+    )
 
     tables: dict[str, tuple[pd.DataFrame, list[str]]] = {
         "admin1": (admin1, ["cod_ab_zwe"]),
@@ -101,6 +124,10 @@ def build_warehouse(
         "ipc": (ipc, ["ipc_zwe", "cod_ab_zwe"]),
         "fewsnet_ipc": (fewsnet_ipc, ["fewsnet_ipc_zwe", "cod_ab_zwe"]),
         "fewsnet_prices": (fewsnet_prices, ["fewsnet_prices_zwe", "cod_ab_zwe"]),
+        "population": (population, ["cod_ps_zwe", "cod_ab_zwe"]),
+        "fewsnet_population": (fewsnet_population, ["fewsnet_population_zwe"]),
+        "worldbank": (worldbank, ["worldbank_zwe"]),
+        "faostat": (faostat, list(FAOSTAT_SOURCES)),
     }
 
     now = today()
@@ -132,6 +159,16 @@ def build_warehouse(
             now,
             MAX_AGE_DAYS["fewsnet_prices_zwe"],
         ),
+        *staleness_issue(
+            "fewsnet_population_zwe",
+            fewsnet_population["reporting_month"].max().date(),
+            now,
+            MAX_AGE_DAYS["fewsnet_population_zwe"],
+        ),
+        *population_year_issue(population, now),
+        *population_cross_source_issue(population, worldbank),
+        *worldbank_lag_issues(worldbank, now),
+        *faostat_rounding_issues(faostat),
     ]
 
     db_path.parent.mkdir(parents=True, exist_ok=True)

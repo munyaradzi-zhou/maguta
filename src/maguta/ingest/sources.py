@@ -17,6 +17,8 @@ class Access(StrEnum):
 
     HDX = "hdx"
     FEWS_NET = "fews_net"
+    WORLD_BANK = "world_bank"
+    FAOSTAT = "faostat"
     CREDENTIAL_REQUIRED = "credential_required"
 
 
@@ -34,6 +36,9 @@ class SourceSpec(BaseModel):
     fewsnet_params: dict[str, str] = {}
     # When set, fetched as one verified export per calendar year from this year onwards.
     fewsnet_first_year: int | None = None
+    worldbank_country: str | None = None
+    worldbank_indicators: tuple[str, ...] = ()
+    faostat_dataset: str | None = None
     suffix: str = ".csv"
     publisher: str
     verified_on: date
@@ -42,6 +47,22 @@ class SourceSpec(BaseModel):
 
 _VERIFIED = date(2026, 11, 28)
 _VERIFIED_FEWS_NET = date(2026, 11, 29)
+
+# World Bank indicators for Zimbabwe, each verified to have data on 2026-11-29.
+WORLD_BANK_INDICATORS = (
+    "SP.POP.TOTL",  # population, total
+    "SP.RUR.TOTL.ZS",  # rural population, % of total
+    "NY.GDP.PCAP.CD",  # GDP per capita, current USD
+    "NV.AGR.TOTL.ZS",  # agriculture, forestry and fishing, % of GDP
+    "FP.CPI.TOTL.ZG",  # inflation, consumer prices, annual %
+    "PA.NUS.FCRF",  # official exchange rate, LCU per USD
+    "SI.POV.DDAY",  # poverty headcount at $3.00 a day (2021 PPP), %
+    "SN.ITK.DEFC.ZS",  # prevalence of undernourishment, %
+    "SN.ITK.MSFI.ZS",  # prevalence of moderate or severe food insecurity, %
+    "SH.STA.STNT.ZS",  # stunting, % of children under 5
+    "AG.PRD.CREL.MT",  # cereal production, tonnes
+    "AG.YLD.CREL.KG",  # cereal yield, kg per hectare
+)
 
 # Columns kept from FDW price exports (the full export adds about 30 derived statistics).
 FEWS_NET_PRICE_FIELDS = ",".join(
@@ -164,6 +185,82 @@ SOURCES: dict[str, SourceSpec] = {
                 "Oct 2026; 23 markets with maize grain in 2025, where WFP had 1. Fetched "
                 "per calendar year because one request for all years times out."
             ),
+        ),
+        SourceSpec(
+            id="cod_ps_zwe",
+            title="OCHA subnational population statistics, Zimbabwe (2023, districts)",
+            access=Access.HDX,
+            hdx_dataset="cod-ps-zwe",
+            hdx_resource="zwe_admpop_adm2_2023.csv",
+            publisher="OCHA",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "CC BY-IGO; 91 districts, P-codes identical to COD-AB; female, male and five "
+                "year age bands that sum exactly to the total (17,408,564 in 2023)."
+            ),
+        ),
+        SourceSpec(
+            id="fewsnet_population_zwe",
+            title="FEWS NET population in need (IPC Phase 3+), Zimbabwe, national",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="ipcpopulationsize",
+            fewsnet_params={"country_code": "ZW"},
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "Public; national ranges such as 2.5 to 4.99 million for the current "
+                "situation (CS), most likely projection (ML) and annual peak need (PN), 2019 "
+                "onwards. The API's `value` is the lower bound of the range; Maguta keeps "
+                "both bounds and never reports the lower bound as a point estimate."
+            ),
+        ),
+        SourceSpec(
+            id="worldbank_zwe",
+            title="World Bank development indicators, Zimbabwe",
+            access=Access.WORLD_BANK,
+            worldbank_country="ZWE",
+            worldbank_indicators=WORLD_BANK_INDICATORS,
+            suffix=".json",
+            publisher="World Bank",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "CC BY 4.0; yearly. Latest years when verified: inflation 2022, poverty "
+                "2019, food insecurity and stunting 2024, most others 2025. Population "
+                "2023 is 16.34 million against 17.41 million in COD-PS."
+            ),
+        ),
+        SourceSpec(
+            id="faostat_cpi",
+            title="FAOSTAT consumer price indices (general and food), all countries",
+            access=Access.FAOSTAT,
+            faostat_dataset="CP",
+            suffix=".zip",
+            publisher="FAO",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes=(
+                "CC BY 4.0; monthly, 2000 to Jun 2026 for Zimbabwe. Since Jan 2025 the "
+                "Zimbabwe food index is published rounded to 3 significant figures."
+            ),
+        ),
+        SourceSpec(
+            id="faostat_food_security",
+            title="FAOSTAT suite of food security indicators, all countries",
+            access=Access.FAOSTAT,
+            faostat_dataset="FS",
+            suffix=".zip",
+            publisher="FAO",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes="CC BY 4.0; yearly and 3 year averages with confidence intervals, to 2025.",
+        ),
+        SourceSpec(
+            id="faostat_production",
+            title="FAOSTAT crop and livestock production, all countries",
+            access=Access.FAOSTAT,
+            faostat_dataset="QCL",
+            suffix=".zip",
+            publisher="FAO",
+            verified_on=_VERIFIED_FEWS_NET,
+            notes="CC BY 4.0; yearly area, yield and production, 1961 to 2024; 34 MB zip.",
         ),
         SourceSpec(
             id="hapi",

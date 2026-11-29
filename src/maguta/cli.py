@@ -9,14 +9,22 @@ import typer
 
 from maguta.config import get_settings
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
-from maguta.ingest.fetch import SourceNotFetchableError, fetch_fewsnet, fetch_hdx
+from maguta.ingest.faostat import FaostatClient, FaostatError
+from maguta.ingest.fetch import (
+    SourceNotFetchableError,
+    fetch_faostat,
+    fetch_fewsnet,
+    fetch_hdx,
+    fetch_worldbank,
+)
 from maguta.ingest.fewsnet import FewsNetClient, IncompleteExportError
 from maguta.ingest.hdx import HdxClient
 from maguta.ingest.http import build_client
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
+from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.warehouse import build_warehouse
 
-_PUBLIC = frozenset({Access.HDX, Access.FEWS_NET})
+_PUBLIC = frozenset({Access.HDX, Access.FEWS_NET, Access.WORLD_BANK, Access.FAOSTAT})
 
 
 def _fewsnet_auth() -> httpx.BasicAuth | None:
@@ -54,17 +62,28 @@ def fetch(
     with build_client(settings) as client:
         hdx = HdxClient(client, settings.hdx_base_url)
         fews = FewsNetClient(client, settings.fewsnet_base_url, auth=_fewsnet_auth())
+        wb = WorldBankClient(client, settings.worldbank_base_url)
+        fao = FaostatClient(client, settings.faostat_catalogue_url)
 
         def fetch_one(spec: SourceSpec) -> SnapshotManifest:
             if spec.access is Access.FEWS_NET:
                 return fetch_fewsnet(spec, fews, store)
+            if spec.access is Access.WORLD_BANK:
+                return fetch_worldbank(spec, wb, store)
+            if spec.access is Access.FAOSTAT:
+                return fetch_faostat(spec, fao, store)
             return fetch_hdx(spec, hdx, store)
 
         for source_id in ids:
             spec = get_source(source_id)
             try:
                 manifest = fetch_one(spec)
-            except (SourceNotFetchableError, IncompleteExportError) as exc:
+            except (
+                SourceNotFetchableError,
+                IncompleteExportError,
+                WorldBankError,
+                FaostatError,
+            ) as exc:
                 failures += 1
                 typer.secho(f"skip  {source_id}: {exc}", fg=typer.colors.YELLOW, err=True)
                 continue
