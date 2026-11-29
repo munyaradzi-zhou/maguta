@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 
 from maguta.cli import app
 from maguta.config import get_settings
+from tests.staging_fixtures import populate_store
 
 runner = CliRunner()
 CSV_URL = "https://data.humdata.org/download/prices.csv"
@@ -62,3 +63,12 @@ def test_fetch_reports_missing_resource_and_fails(data_dir: Path) -> None:
     assert result.exit_code == 1
     assert "no resource 'Zimbabwe - Food Prices'" in result.output
     assert list((data_dir / "snapshots" / "manifests").glob("*.json")) == []
+
+
+def test_build_reports_tables_and_issues(data_dir: Path) -> None:
+    populate_store(data_dir)
+    result = runner.invoke(app, ["build"])
+    assert result.exit_code == 0, result.output
+    assert "table prices" in result.output
+    assert "freshness.stale" in result.output
+    assert (data_dir / "maguta.duckdb").exists()

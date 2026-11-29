@@ -12,6 +12,7 @@ from maguta.ingest.fetch import SourceNotFetchableError, fetch_hdx
 from maguta.ingest.hdx import HdxClient
 from maguta.ingest.http import build_client
 from maguta.ingest.sources import SOURCES, Access, get_source
+from maguta.warehouse import build_warehouse
 
 app = typer.Typer(
     help="Maguta: food security intelligence that can be audited.", no_args_is_help=True
@@ -51,6 +52,24 @@ def fetch(
             )
     if failures:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def build() -> None:
+    """Stage the latest snapshots into the DuckDB warehouse (all or nothing)."""
+    settings = get_settings()
+    store = SnapshotStore(settings.data_dir / "snapshots")
+    report = build_warehouse(store, settings.data_dir / "maguta.duckdb")
+    for name, rows in report.tables.items():
+        typer.echo(f"table {name:<10} {rows:>9,} rows")
+    for issue in report.issues:
+        colour = typer.colors.YELLOW if issue.severity == "warning" else typer.colors.BLUE
+        typer.secho(
+            f"{issue.severity:<7} {issue.source_id:<16} {issue.check_id} "
+            f"({issue.affected_rows:,} rows): {issue.detail}",
+            fg=colour,
+        )
+    typer.echo(f"built {report.db_path}")
 
 
 if __name__ == "__main__":
