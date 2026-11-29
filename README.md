@@ -1,10 +1,15 @@
-# Maguta
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/maguta-logo-on-dark.svg">
+    <img src="assets/brand/maguta-logo-color.svg" alt="Maguta" width="320">
+  </picture>
+</h1>
 
 **Food security intelligence for Southern Africa that can be audited: every number traced, every claim checked, and a refusal when the evidence is not there.**
 
-> Status: in development (design complete, build started December 2026). Figures below marked *target* are design goals, not results. Results will replace them as each evaluation runs.
+> Status: in development (design complete, build started November 2026). Figures below marked *target* are design goals, not results. Results will replace them as each evaluation runs.
 
-*Maguta* is Shona for plenty: having enough food to be satisfied.
+*Maguta* is Shona for plenty: having enough food to be satisfied. The logo is a full bowl with three grains rising on their own stalks, each traced to its source; the brass grain in the centre is the one verified figure.
 
 ---
 
