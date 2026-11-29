@@ -109,3 +109,26 @@ def test_alps_unknown_product(data_dir: Path) -> None:
     result = runner.invoke(app, ["alps", "Caviar"])
     assert result.exit_code == 1
     assert "no USD prices for 'Caviar'" in result.output
+
+
+def test_rainfall_refuses_incomplete_season(data_dir: Path) -> None:
+    populate_store(data_dir)
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    result = runner.invoke(app, ["rainfall"])
+    assert result.exit_code == 1
+    assert "nothing to report" in result.output
+
+
+def test_districts_reports_exposure(data_dir: Path) -> None:
+    populate_store(data_dir)
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    result = runner.invoke(app, ["districts"])
+    assert result.exit_code == 0, result.output
+    assert "exposure, not need" in result.output
+    assert "Not classified by FEWS NET" in result.output
+
+
+def test_analytics_need_a_warehouse(data_dir: Path) -> None:
+    result = runner.invoke(app, ["districts"])
+    assert result.exit_code == 1
+    assert "maguta build" in result.output
