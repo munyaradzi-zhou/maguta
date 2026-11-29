@@ -1,0 +1,64 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+import respx
+from typer.testing import CliRunner
+
+from maguta.cli import app
+from maguta.config import get_settings
+
+runner = CliRunner()
+CSV_URL = "https://data.humdata.org/download/prices.csv"
+
+
+@pytest.fixture
+def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    monkeypatch.setenv("MAGUTA_DATA_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+def _package(resource: str) -> dict[str, object]:
+    return {
+        "success": True,
+        "result": {
+            "name": "wfp-food-prices-for-zimbabwe",
+            "title": "t",
+            "license_title": "CC BY-IGO",
+            "resources": [{"id": "r", "name": resource, "format": "CSV", "url": CSV_URL}],
+        },
+    }
+
+
+def test_sources_lists_registry() -> None:
+    result = runner.invoke(app, ["sources"])
+    assert result.exit_code == 0
+    assert "wfp_prices_zwe" in result.output
+    assert "credential_required" in result.output
+
+
+def test_fetch_writes_snapshot(data_dir: Path) -> None:
+    with respx.mock:
+        respx.get("https://data.humdata.org/api/3/action/package_show").respond(
+            json=_package("Zimbabwe - Food Prices")
+        )
+        respx.get(CSV_URL).respond(content=b"a,b\n1,2\n")
+        result = runner.invoke(app, ["fetch", "wfp_prices_zwe"])
+
+    assert result.exit_code == 0, result.output
+    assert "ok    wfp_prices_zwe" in result.output
+    assert len(list((data_dir / "snapshots" / "manifests").glob("*.json"))) == 1
+
+
+def test_fetch_reports_missing_resource_and_fails(data_dir: Path) -> None:
+    with respx.mock:
+        respx.get("https://data.humdata.org/api/3/action/package_show").respond(
+            json=_package("Renamed upstream")
+        )
+        result = runner.invoke(app, ["fetch", "wfp_prices_zwe"])
+
+    assert result.exit_code == 1
+    assert "no resource 'Zimbabwe - Food Prices'" in result.output
+    assert list((data_dir / "snapshots" / "manifests").glob("*.json")) == []

@@ -13,3 +13,5 @@ eval/reports/*.json
 docs/
 CLAUDE.md
 .claude/
+.coverage
+htmlcov/

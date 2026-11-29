@@ -1,1 +1,4 @@
-"""Claim ledger, numeric and span verification, freshness gates, and pass, repair or refuse policy."""
+"""Claim ledger, numeric and span verification, freshness gates.
+
+Outcome policy: pass, repair or refuse.
+"""
