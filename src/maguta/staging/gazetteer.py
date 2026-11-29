@@ -19,6 +19,33 @@ ALIASES: Mapping[str, str] = {
     "muzarabani": "centenarymuzarabani",
 }
 
+# FEWS NET district names -> COD-AB district names, scoped by province (raw names, as
+# published). FEWS NET suffixes rural districts with "Rural" where COD-AB uses the bare name,
+# and names towns "<X> Urban" where COD-AB uses the town name. Each target was checked
+# against COD-AB v01: urban districts carry P-codes numbered 21 and above in their province.
+# Verified 2026-11-29 against every livelihood zone FEWS NET classified from 2019 to Oct 2026.
+FEWS_NET_ADMIN2: Mapping[tuple[str, str], str] = {
+    ("Harare", "Harare Urban"): "Harare",
+    ("Manicaland", "Chipinge Rural"): "Chipinge",
+    ("Manicaland", "Mutare Rural"): "Mutare",
+    ("Manicaland", "Rusape Urban"): "Rusape",
+    ("Mashonaland Central", "Bindura Rural"): "Bindura",
+    ("Mashonaland West", "Chegutu Rural"): "Chegutu",
+    ("Mashonaland West", "Chinhoyi Urban"): "Chinhoyi",
+    ("Mashonaland West", "Karoi Urban"): "Karoi",
+    ("Masvingo", "Chiredzi Rural"): "Chiredzi",
+    ("Masvingo", "Masvingo Rural"): "Masvingo",
+    ("Matabeleland North", "Hwange Rural"): "Hwange",
+    ("Matabeleland South", "Beitbridge Rural"): "Beitbridge",
+    ("Matabeleland South", "Gwanda Rural"): "Gwanda",
+    ("Midlands", "Gokwe South Rural"): "Gokwe South",
+    ("Midlands", "Gweru Rural"): "Gweru",
+    ("Midlands", "Kwekwe Rural"): "Kwekwe",
+    ("Midlands", "Shurugwi Rural"): "Shurugwi",
+    ("Midlands", "Shurugwi Urban"): "Shurugwi Town",
+    ("Midlands", "Zvishavane Rural"): "Zvishavane",
+}
+
 _NON_ALNUM = re.compile(r"[^0-9a-z]")
 
 
@@ -39,8 +66,21 @@ def _key(name: str) -> str:
 class Gazetteer:
     """Lookup of admin 1 and admin 2 P-codes by name."""
 
-    def __init__(self, admin1: pd.DataFrame, admin2: pd.DataFrame) -> None:
-        """``admin1``: columns pcode, name. ``admin2``: columns pcode, name, admin1_pcode."""
+    def __init__(
+        self,
+        admin1: pd.DataFrame,
+        admin2: pd.DataFrame,
+        admin2_aliases: Mapping[tuple[str, str], str] | None = None,
+    ) -> None:
+        """``admin1``: columns pcode, name. ``admin2``: columns pcode, name, admin1_pcode.
+
+        ``admin2_aliases`` maps a source's (province, district) names to the COD-AB district
+        name in that province, for one source's naming convention (see ``FEWS_NET_ADMIN2``).
+        """
+        self._admin2_aliases: dict[tuple[str, str], str] = {
+            (_key(a1), _key(a2)): _key(target)
+            for (a1, a2), target in (admin2_aliases or {}).items()
+        }
         self._admin1: dict[str, str] = {
             _key(str(n)): str(p) for n, p in zip(admin1["name"], admin1["pcode"], strict=True)
         }
@@ -62,8 +102,10 @@ class Gazetteer:
 
     def admin2(self, admin1_name: str, admin2_name: str) -> str:
         """P-code of a district, disambiguated by its province."""
+        key = (_key(admin1_name), _key(admin2_name))
+        key = (key[0], self._admin2_aliases.get(key, key[1]))
         try:
-            return self._admin2[(_key(admin1_name), _key(admin2_name))]
+            return self._admin2[key]
         except KeyError:
             msg = f"unknown admin 2 name {admin2_name!r} in {admin1_name!r}"
             raise UnresolvedNameError(msg) from None
