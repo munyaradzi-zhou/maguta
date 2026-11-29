@@ -113,6 +113,9 @@ cp .env.example .env         # then fill in any credentials you have
 uv run maguta sources        # list registered data sources
 uv run maguta fetch          # download every public source into data/snapshots
 uv run maguta build          # validate and stage everything into data/maguta.duckdb
+uv run maguta alps           # ALPS price alerts per market (also: rainfall, districts)
+uv run maguta districts --bundle run.json   # write a W3C PROV bundle with the figures
+uv run maguta replay run.json              # rebuild from the recorded snapshots, check every figure
 
 uv run pytest                # unit tests (network calls are mocked)
 uv run mypy src tests        # strict type checking

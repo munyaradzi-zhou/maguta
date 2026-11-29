@@ -8,7 +8,7 @@ table came from, and a ``quality_issues`` table records known source quirks.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -85,15 +85,26 @@ def build_warehouse(
     store: SnapshotStore,
     db_path: Path,
     today: Callable[[], date] = lambda: datetime.now(UTC).date(),
+    pins: Mapping[str, str] | None = None,
 ) -> BuildReport:
-    """Stage every source and write the warehouse atomically."""
+    """Stage every source and write the warehouse atomically.
+
+    By default the latest snapshot of each source is used. ``pins`` (source id to snapshot
+    id, as recorded in a provenance bundle) rebuilds exactly an earlier warehouse instead.
+    """
     report = BuildReport(db_path=db_path)
 
     def snapshot_path(source_id: str) -> Path:
-        manifest = latest_snapshot(store, source_id)
-        store.read_bytes(manifest.snapshot_id)  # verifies integrity before use
-        report.lineage[source_id] = manifest.snapshot_id
-        return store.path(manifest.snapshot_id)
+        if pins is None:
+            snapshot_id = latest_snapshot(store, source_id).snapshot_id
+        elif source_id in pins:
+            snapshot_id = pins[source_id]
+        else:
+            msg = f"no pinned snapshot for {source_id!r}; the bundle predates this source"
+            raise MissingSnapshotError(msg)
+        store.read_bytes(snapshot_id)  # verifies integrity before use
+        report.lineage[source_id] = snapshot_id
+        return store.path(snapshot_id)
 
     admin1, admin2 = parse_cod_admin(snapshot_path("cod_ab_zwe"))
     gazetteer = Gazetteer(admin1, admin2)
@@ -210,3 +221,33 @@ def _write(
         )
         con.register("issues", issues)
         con.execute("CREATE TABLE quality_issues AS SELECT * FROM issues")
+
+
+class WarehouseMissingError(FileNotFoundError):
+    """The warehouse has not been built."""
+
+
+def read_tables(db_path: Path, *tables: str) -> tuple[dict[str, pd.DataFrame], tuple[str, ...]]:
+    """Tables from the warehouse, with the sorted snapshot ids they were built from."""
+    if not db_path.exists():
+        msg = f"no warehouse at {db_path}; run `maguta build`"
+        raise WarehouseMissingError(msg)
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        frames = {t: con.execute(f"SELECT * FROM {t}").df() for t in tables}
+        placeholders = ", ".join("?" for _ in tables)
+        rows = con.execute(
+            "SELECT DISTINCT snapshot_id FROM lineage "
+            f"WHERE table_name IN ({placeholders}) ORDER BY 1",
+            list(tables),
+        ).fetchall()
+    return frames, tuple(str(r[0]) for r in rows)
+
+
+def lineage_pins(db_path: Path) -> dict[str, str]:
+    """Source id to snapshot id for every source the warehouse was built from."""
+    if not db_path.exists():
+        msg = f"no warehouse at {db_path}; run `maguta build`"
+        raise WarehouseMissingError(msg)
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        rows = con.execute("SELECT DISTINCT source_id, snapshot_id FROM lineage").fetchall()
+    return {str(source): str(snapshot) for source, snapshot in sorted(rows)}
