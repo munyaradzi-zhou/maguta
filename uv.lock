@@ -1386,6 +1386,7 @@ dependencies = [
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "pandera" },
+    { name = "prov" },
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -1411,9 +1412,6 @@ geo = [
 knowledge = [
     { name = "neo4j" },
     { name = "qdrant-client" },
-]
-provenance = [
-    { name = "prov" },
 ]
 serve = [
     { name = "fastapi" },
@@ -1452,7 +1450,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.2" },
     { name = "pandera", specifier = ">=0.20" },
     { name = "playwright", marker = "extra == 'serve'", specifier = ">=1.45" },
-    { name = "prov", marker = "extra == 'provenance'", specifier = ">=2.0" },
+    { name = "prov", specifier = ">=2.0" },
     { name = "pyarrow", specifier = ">=16" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.3" },
@@ -1463,7 +1461,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.12" },
     { name = "uvicorn", marker = "extra == 'serve'", specifier = ">=0.30" },
 ]
-provides-extras = ["geo", "forecast", "knowledge", "agent", "provenance", "serve"]
+provides-extras = ["geo", "forecast", "knowledge", "agent", "serve"]
 
 [package.metadata.requires-dev]
 dev = [
