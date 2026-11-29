@@ -81,7 +81,7 @@ def test_fetch_fewsnet_stores_nothing_when_partial(fews: FewsNetClient, tmp_path
     assert store.list_manifests("fewsnet_ipc_zwe") == []
 
 
-@pytest.mark.parametrize("source_id", ["wfp_prices_zwe", "fewsnet_prices_zwe"])
+@pytest.mark.parametrize("source_id", ["wfp_prices_zwe", "hapi"])
 def test_fetch_fewsnet_rejects_other_sources(
     fews: FewsNetClient, tmp_path: Path, source_id: str
 ) -> None:

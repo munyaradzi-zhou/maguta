@@ -128,3 +128,25 @@ def fewsnet_scope_issues(classification: pd.DataFrame) -> list[QualityIssue]:
             ),
         )
     ]
+
+
+def fewsnet_price_usd_issues(prices: pd.DataFrame) -> list[QualityIssue]:
+    """Collected prices that FEWS NET does not convert to USD per kg, litre or item.
+
+    Usually local currency prices without an exchange rate, or units such as bundles and
+    cups. They stay usable in their own currency and unit, but not in USD comparisons.
+    """
+    missing = prices[(prices["status"] == "Collected") & prices["usd_per_common_unit"].isna()]
+    if missing.empty:
+        return []
+    counts = missing["currency"].value_counts().sort_index()
+    breakdown = ", ".join(f"{currency} {n:,}" for currency, n in counts.items())
+    return [
+        QualityIssue(
+            source_id="fewsnet_prices_zwe",
+            check_id="fewsnet.price_without_usd",
+            severity=Severity.INFO,
+            affected_rows=len(missing),
+            detail=f"Collected prices without a USD price per common unit ({breakdown}).",
+        )
+    ]

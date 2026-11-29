@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from maguta.core.snapshot import SnapshotStore
+from maguta.ingest.sources import FEWS_NET_PRICE_FIELDS
 
 ADMIN1 = pd.DataFrame(
     {
@@ -168,15 +169,78 @@ FEWSNET_ROWS = [
 ]
 
 
-def fewsnet_csv(rows: list[dict[str, str]] = FEWSNET_ROWS) -> str:
+def _csv(header: list[str], rows: list[dict[str, str]]) -> str:
     buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=FEWSNET_IPC_HEADER, lineterminator="\n")
+    writer = csv.DictWriter(buffer, fieldnames=header, lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
     return "\ufeff" + buffer.getvalue()  # FDW exports start with a byte order mark
 
 
+def fewsnet_csv(rows: list[dict[str, str]] = FEWSNET_ROWS) -> str:
+    return _csv(FEWSNET_IPC_HEADER, rows)
+
+
 FEWSNET_IPC_CSV = fewsnet_csv()
+
+FEWSNET_PRICE_HEADER = FEWS_NET_PRICE_FIELDS.split(",")
+
+
+def fewsnet_price_row(
+    row_id: int,
+    series: int,
+    period: str,
+    currency: str,
+    value: str,
+    usd: str,
+    status: str = "Collected",
+    admin: tuple[str, str] = ("Midlands", "Gweru Rural"),
+) -> dict[str, str]:
+    return {
+        "id": str(row_id),
+        "dataseries": str(series),
+        "period_date": period,
+        "start_date": period[:8] + "01",
+        "fnid": "ZW0000M064",
+        "market": "Gweru, Kudzanai market (Open market)",
+        "market_id": "7245",
+        "admin_1": admin[0],
+        "admin_2": admin[1],
+        "latitude": "-19.45" if admin[0] else "",
+        "longitude": "29.81" if admin[0] else "",
+        "cpcv2": "R01121AA",
+        "product": "Maize Grain (White)",
+        "product_source": "Local",
+        "price_type": "Retail",
+        "unit": "17.5 kg",
+        "unit_type": "Weight",
+        "currency": currency,
+        "status": status,
+        "value": value,
+        "common_unit": "kg",
+        "common_currency": "USD",
+        "exchange_rate": "1" if usd else "",
+        "common_unit_price": usd,
+        "common_currency_price": usd,
+        "collection_schedule": "Weekly",
+        "source_document": "Famine Early Warning Systems Network (FEWS NET), Zimbabwe, price, weekly (open market)",
+    }
+
+
+FEWSNET_PRICE_ROWS = [
+    fewsnet_price_row(1, 10, "2026-10-04", "USD", "7.0", "0.4"),
+    fewsnet_price_row(2, 10, "2026-10-11", "USD", "7.35", "0.42"),
+    fewsnet_price_row(3, 11, "2026-10-04", "ZWG_cash", "180.0", ""),
+    fewsnet_price_row(4, 11, "2026-10-11", "ZWG_cash", "", "", status="Not Available"),
+    fewsnet_price_row(5, 12, "2026-10-04", "USD", "7.1", "0.41", admin=("", "")),
+]
+
+
+def fewsnet_prices_csv(rows: list[dict[str, str]] = FEWSNET_PRICE_ROWS) -> str:
+    return _csv(FEWSNET_PRICE_HEADER, rows)
+
+
+FEWSNET_PRICES_CSV = fewsnet_prices_csv()
 
 
 def write_cod_workbook(path: Path) -> Path:
@@ -203,6 +267,7 @@ def populate_store(root: Path, **overrides: str) -> SnapshotStore:
         "rainfall_zwe": RAINFALL_CSV,
         "ipc_zwe": IPC_CSV,
         "fewsnet_ipc_zwe": FEWSNET_IPC_CSV,
+        "fewsnet_prices_zwe": FEWSNET_PRICES_CSV,
         **overrides,
     }
     for source_id, content in csvs.items():

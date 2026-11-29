@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
+import httpx
 import typer
 
 from maguta.config import get_settings
@@ -16,6 +17,16 @@ from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.warehouse import build_warehouse
 
 _PUBLIC = frozenset({Access.HDX, Access.FEWS_NET})
+
+
+def _fewsnet_auth() -> httpx.BasicAuth | None:
+    settings = get_settings()
+    if settings.fewsnet_username and settings.fewsnet_password:
+        return httpx.BasicAuth(
+            settings.fewsnet_username, settings.fewsnet_password.get_secret_value()
+        )
+    return None
+
 
 app = typer.Typer(
     help="Maguta: food security intelligence that can be audited.", no_args_is_help=True
@@ -42,7 +53,7 @@ def fetch(
     failures = 0
     with build_client(settings) as client:
         hdx = HdxClient(client, settings.hdx_base_url)
-        fews = FewsNetClient(client, settings.fewsnet_base_url)
+        fews = FewsNetClient(client, settings.fewsnet_base_url, auth=_fewsnet_auth())
 
         def fetch_one(spec: SourceSpec) -> SnapshotManifest:
             if spec.access is Access.FEWS_NET:

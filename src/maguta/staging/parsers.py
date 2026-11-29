@@ -11,6 +11,7 @@ from maguta.staging.schemas import (
     Admin1Schema,
     Admin2Schema,
     FewsNetIpcSchema,
+    FewsNetPricesSchema,
     IpcSchema,
     MarketsSchema,
     PricesSchema,
@@ -156,3 +157,47 @@ def parse_fewsnet_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
         }
     )
     return FewsNetIpcSchema.validate(staged)
+
+
+def parse_fewsnet_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+    """FEWS NET ``marketpricefacts`` export (raw schedule) → prices table with P-codes.
+
+    Keeps the original currency, unit and price. ``usd_per_common_unit`` is FEWS NET's own
+    conversion to USD per kg, litre or item, present only where it holds an exchange rate.
+    Pass a gazetteer built with ``FEWS_NET_ADMIN2``.
+    """
+    raw = pd.read_csv(path, encoding="utf-8-sig", low_memory=False)
+    if not (raw["common_currency"] == "USD").all():
+        msg = "FEWS NET common currency is no longer USD; review usd_per_common_unit"
+        raise ValueError(msg)
+    admin1, admin2 = gazetteer.resolve(raw["admin_1"], raw["admin_2"])
+    staged = pd.DataFrame(
+        {
+            "id": raw["id"],
+            "dataseries": raw["dataseries"],
+            "period_date": pd.to_datetime(raw["period_date"], format="%Y-%m-%d"),
+            "start_date": pd.to_datetime(raw["start_date"], format="%Y-%m-%d"),
+            "fnid": raw["fnid"],
+            "market": raw["market"],
+            "admin1_pcode": admin1,
+            "admin2_pcode": admin2,
+            "latitude": raw["latitude"],
+            "longitude": raw["longitude"],
+            "cpcv2": raw["cpcv2"],
+            "product": raw["product"],
+            "product_source": raw["product_source"],
+            "price_type": raw["price_type"],
+            "unit": raw["unit"],
+            "unit_type": raw["unit_type"],
+            "currency": raw["currency"],
+            "status": raw["status"],
+            "value": raw["value"],
+            "common_unit": raw["common_unit"],
+            "exchange_rate": raw["exchange_rate"],
+            "price_per_common_unit": raw["common_unit_price"],
+            "usd_per_common_unit": raw["common_currency_price"],
+            "collection_schedule": raw["collection_schedule"],
+            "source_document": raw["source_document"],
+        }
+    )
+    return FewsNetPricesSchema.validate(staged)

@@ -1,17 +1,22 @@
 """Client for the FEWS NET Data Warehouse (FDW) API.
 
-Public FDW data can be read without an account, with two limits found while verifying the
-API on 2026-11-29:
+Findings from verifying the API on 2026-11-29 (anonymous and logged in):
 
-* JSON pagination is capped for anonymous users: any request reaching record 1,000
-  (``offset + page_size > 999``) returns 403. Maguta does not slice queries to get around
-  this; data that needs more goes through an account.
-* The CSV export is unpaginated, but it is not always complete: for Zimbabwe market prices
-  in September 2026 it returned 319 of the 1,243 records the API counts. IPC classification
-  exports were complete (47,632 of 47,632).
+* The ``count`` the API reports is the number of **raw** records. Exports aggregate weekly
+  prices to monthly values by default, so they hold fewer rows than ``count`` (Zimbabwe
+  prices, Sep 2026: 1,243 raw records, 319 monthly values). With ``schedule=Daily`` nothing
+  is aggregated and an export holds exactly ``count`` records. IPC classifications are not
+  aggregated, and their exports match ``count`` (47,632 of 47,632).
+* Anonymous JSON pagination is capped: a request reaching record 1,000 returns 403. Maguta
+  uses CSV exports instead, which are not capped.
+* Very large exports time out at 60 s on the server, so long price histories are fetched
+  one calendar year at a time (6 to 14 s each for Zimbabwe).
+* Zimbabwe data is public: a login returned the same records. Maguta sends the optional
+  login (HTTP Basic) when it is configured, since FDW shows some data only to registered
+  users.
 
-So every CSV export is checked against the API's own record count before it is stored, and
-an incomplete export is refused rather than silently analysed.
+Every export is checked against the API's record count before it is stored, so a short
+export is refused rather than silently analysed. Exports must therefore not be aggregated.
 
 Docs: https://fdw.fews.net/en/docs/api/
 """
@@ -27,7 +32,7 @@ from maguta.ingest import http
 
 
 class IncompleteExportError(RuntimeError):
-    """A CSV export holds fewer records than the API reports for the same query."""
+    """A CSV export holds a different number of records than the API reports."""
 
 
 def count_csv_records(content: bytes) -> int:
@@ -37,32 +42,57 @@ def count_csv_records(content: bytes) -> int:
     return max(sum(1 for row in reader if row) - 1, 0)
 
 
-class FewsNetClient:
-    """Read only access to public FDW endpoints."""
+def _split_header(content: bytes) -> tuple[str, str]:
+    text = content.decode("utf-8-sig")
+    header, _, body = text.partition("\n")
+    return header.rstrip("\r"), body
 
-    def __init__(self, client: httpx.Client, base_url: str) -> None:
+
+class FewsNetClient:
+    """Read only access to FDW endpoints, with an optional login."""
+
+    def __init__(self, client: httpx.Client, base_url: str, auth: httpx.Auth | None = None) -> None:
         self._client = client
         self._base = base_url.rstrip("/")
+        self._auth = auth
 
     def url(self, endpoint: str) -> str:
         return f"{self._base}/{endpoint.strip('/')}/"
 
+    def _get(self, endpoint: str, params: dict[str, str]) -> httpx.Response:
+        return http.get(self._client, self.url(endpoint), params, auth=self._auth)
+
     def count(self, endpoint: str, params: dict[str, str]) -> int:
-        """Number of records the API holds for a query (one record requested)."""
-        response = http.get(
-            self._client, self.url(endpoint), {**params, "format": "json", "page_size": "1"}
-        )
+        """Number of raw records the API holds for a query (one record requested)."""
+        response = self._get(endpoint, {**params, "format": "json", "page_size": "1"})
         return int(response.json()["count"])
 
     def export_csv(self, endpoint: str, params: dict[str, str]) -> httpx.Response:
-        """Full CSV export of a query, verified to be complete."""
+        """Full CSV export of a query, verified to hold every record."""
         expected = self.count(endpoint, params)
-        response = http.get(self._client, self.url(endpoint), {**params, "format": "csv"})
+        response = self._get(endpoint, {**params, "format": "csv"})
         received = count_csv_records(response.content)
         if received != expected:
             msg = (
                 f"FDW {endpoint} export returned {received:,} of {expected:,} records for "
-                f"{params}; refusing a partial snapshot"
+                f"{params}; refusing it (aggregated or partial export)"
             )
             raise IncompleteExportError(msg)
         return response
+
+    def export_csv_by_year(
+        self, endpoint: str, params: dict[str, str], first_year: int, last_year: int
+    ) -> bytes:
+        """One verified export per calendar year, joined into a single CSV (UTF-8, no BOM)."""
+        header: str | None = None
+        bodies: list[str] = []
+        for year in range(first_year, last_year + 1):
+            window = {**params, "start_date": f"{year}-01-01", "end_date": f"{year}-12-31"}
+            year_header, body = _split_header(self.export_csv(endpoint, window).content)
+            if header is None:
+                header = year_header
+            elif year_header != header:
+                msg = f"FDW {endpoint} columns changed in {year}; refusing to join exports"
+                raise IncompleteExportError(msg)
+            bodies.append(body if not body or body.endswith("\n") else body + "\n")
+        return ((header or "") + "\n" + "".join(bodies)).encode("utf-8")

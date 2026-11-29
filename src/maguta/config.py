@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     fewsnet_base_url: str = "https://fdw.fews.net/api"
     worldbank_base_url: str = "https://api.worldbank.org/v2"
 
+    # Optional FEWS NET Data Warehouse login (HTTP Basic). Public data needs none; a login
+    # can reveal data shared only with registered users.
+    fewsnet_username: str | None = None
+    fewsnet_password: SecretStr | None = None
     hapi_app_identifier: SecretStr | None = None
     reliefweb_appname: str | None = None
     ipc_api_key: SecretStr | None = None
