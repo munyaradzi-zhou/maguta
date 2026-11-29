@@ -4,7 +4,7 @@ services:
   neo4j:
     image: neo4j:5-community
     environment:
-      NEO4J_AUTH: neo4j/${MAGUTA_NEO4J_PASSWORD:?set MAGUTA_NEO4J_PASSWORD in .env}
+      NEO4J_AUTH: neo4j/${MAGUTA_NEO4J_PASSWORD}
       NEO4J_server_memory_heap_max__size: 1G
     ports:
       - "127.0.0.1:7474:7474"
@@ -23,7 +23,7 @@ services:
     image: neo4j:5-community
     profiles: [test]
     environment:
-      NEO4J_AUTH: neo4j/${MAGUTA_NEO4J_PASSWORD:?set MAGUTA_NEO4J_PASSWORD in .env}
+      NEO4J_AUTH: none  # throwaway, bound to localhost, data in tmpfs
     ports:
       - "127.0.0.1:7688:7687"
     tmpfs:

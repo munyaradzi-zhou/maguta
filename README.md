@@ -138,7 +138,7 @@ uv run ruff check .          # lint
 }
 ```
 
-The integration tests need a throwaway Neo4j, since they wipe the graph: `docker compose --profile test up -d neo4j-test`, then set `MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688` and `MAGUTA_NEO4J_TEST_PASSWORD`. Without them those tests are skipped; CI runs them against a Neo4j service.
+The integration tests need a throwaway Neo4j, since they wipe the graph: `docker compose --profile test up -d neo4j-test`, then set `MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688` (that instance runs without authentication). Without them those tests are skipped; CI runs them against a Neo4j service.
 
 Behind a corporate proxy or antivirus HTTPS inspection, set `MAGUTA_USE_SYSTEM_TRUST_STORE=true` so TLS is verified against the operating system's trust store.
 
