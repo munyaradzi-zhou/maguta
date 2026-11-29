@@ -44,6 +44,7 @@ from maguta.provenance.answer import write_answer_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
 from maguta.tools.lookups import Lookups
 from maguta.tools.server import build_server
+from maguta.verify.entail import ChatEntailer
 from maguta.warehouse import (
     MissingSnapshotError,
     WarehouseMissingError,
@@ -392,8 +393,24 @@ def _step_record(step: Step, answer: Answer | None) -> dict[str, Any]:
         "depends_on": list(step.depends_on),
         "answer": answer.text if answer else None,
         "verified": answer.verified if answer else False,
+        "outcome": answer.outcome if answer else "refuse",
+        "problems": answer.problems if answer else [],
         "cited": list(answer.cited) if answer else [],
     }
+
+
+def _status(answer: Answer) -> str:
+    claims = answer.ledger.claims if answer.ledger else []
+    if not answer.verified:
+        status = "refused: " + "; ".join(answer.problems)
+    elif answer.outcome == "repair":
+        status = f"repaired ({len(answer.removed)} removed: " + "; ".join(answer.problems) + ")"
+    elif answer.cited:
+        status = "verified"
+    else:
+        status = "verified (no figures stated)"
+    checked = sum(c.checked for c in claims)
+    return f"{status}; {len(answer.cited)} cited; {checked}/{len(claims)} claims checked"
 
 
 @app.command()
@@ -405,7 +422,8 @@ def ask(
     ] = False,
 ) -> None:
     """Answer a question from the MCP tools; every figure cites its output_id."""
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("httpx", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     try:
         model = AzureChat(get_settings())
     except ModelNotConfiguredError as exc:
@@ -413,7 +431,8 @@ def ask(
         raise typer.Exit(code=1) from exc
     with _driver() as driver:
         server = build_server(Lookups(driver, get_settings().neo4j_database), _report_index())
-        agent = LookupAgent(server, model)
+        entailer = ChatEntailer(model)
+        agent = LookupAgent(server, model, entailer=entailer)
         steps: list[dict[str, Any]] = []
         if plan:
             planned = Planner(agent, model).answer(question)
@@ -431,15 +450,7 @@ def ask(
     typer.echo("")
     for use in answer.tool_uses:
         typer.echo(f"tool {use.name}({use.arguments}) -> {len(use.output_ids)} figures")
-    if not answer.verified:
-        status = "refused: " + "; ".join(answer.problems)
-    elif answer.cited:
-        status = "verified"
-    else:
-        status = "verified (no figures stated)"
-    typer.echo(
-        f"{status}; {len(answer.cited)} figures cited; {answer.tokens} tokens ({answer.model})"
-    )
+    typer.echo(f"{_status(answer)}; {answer.tokens + entailer.tokens} tokens ({answer.model})")
     if bundle is not None:
         typer.echo(f"bundle {write_answer_bundle(answer, bundle, steps)}")
     if not answer.verified:
