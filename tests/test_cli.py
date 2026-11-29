@@ -93,3 +93,19 @@ def test_fetch_skips_incomplete_fewsnet_export(data_dir: Path) -> None:
     assert result.exit_code == 1
     assert "1 of 9 records" in result.output
     assert list((data_dir / "snapshots" / "manifests").glob("*.json")) == []
+
+
+def test_alps_reports_short_history(data_dir: Path) -> None:
+    populate_store(data_dir)
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    result = runner.invoke(app, ["alps"])
+    assert result.exit_code == 0, result.output
+    assert "not enough history" in result.output
+
+
+def test_alps_unknown_product(data_dir: Path) -> None:
+    populate_store(data_dir)
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    result = runner.invoke(app, ["alps", "Caviar"])
+    assert result.exit_code == 1
+    assert "no USD prices for 'Caviar'" in result.output
