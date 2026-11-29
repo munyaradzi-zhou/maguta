@@ -3,7 +3,7 @@
 Tests marked ``neo4j`` need a throwaway Neo4j (they wipe it):
 
     docker compose --profile test up -d neo4j-test
-    MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688 MAGUTA_NEO4J_TEST_PASSWORD=... uv run pytest
+    MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688 uv run pytest
 
 CI runs them against a Neo4j service container.
 """
@@ -164,7 +164,8 @@ def test_writes_and_unknown_schema_are_refused(cypher: str, message: str) -> Non
 @pytest.fixture
 def driver() -> Iterator[neo4j.Driver]:
     assert TEST_URI is not None
-    with neo4j.GraphDatabase.driver(TEST_URI, auth=("neo4j", TEST_PASSWORD)) as d:
+    auth = ("neo4j", TEST_PASSWORD) if TEST_PASSWORD else None  # test instance: auth off
+    with neo4j.GraphDatabase.driver(TEST_URI, auth=auth) as d:
         d.verify_connectivity()
         yield d
 
@@ -307,7 +308,7 @@ def test_cli_graph_builds_the_graph(
     assert TEST_URI is not None
     monkeypatch.setenv("MAGUTA_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("MAGUTA_NEO4J_URI", TEST_URI)
-    monkeypatch.setenv("MAGUTA_NEO4J_PASSWORD", TEST_PASSWORD)
+    monkeypatch.setenv("MAGUTA_NEO4J_PASSWORD", TEST_PASSWORD or "auth-disabled")
     get_settings.cache_clear()
     runner = CliRunner()
     populate_store(tmp_path)

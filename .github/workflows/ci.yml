@@ -16,13 +16,11 @@ jobs:
   quality:
     name: Lint, type check, test
     runs-on: ubuntu-latest
-    env:
-      NEO4J_TEST_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
     services:
       neo4j:
         image: neo4j:5-community
         env:
-          NEO4J_AUTH: neo4j/ci-${{ github.run_id }}-${{ github.run_attempt }}
+          NEO4J_AUTH: none  # throwaway service, reachable only from this job
         ports:
           - 7687:7687
         options: >-
@@ -50,5 +48,4 @@ jobs:
       - name: Test
         env:
           MAGUTA_NEO4J_TEST_URI: bolt://localhost:7687
-          MAGUTA_NEO4J_TEST_PASSWORD: ${{ env.NEO4J_TEST_PASSWORD }}
         run: uv run pytest -m "not live"
