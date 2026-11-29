@@ -1,0 +1,113 @@
+"""Lookups over the knowledge graph. Each returns figures with their ids and sources.
+
+These are the functions behind the MCP tools. They never compute a number: every value
+they return is a stored ``Result`` with its ``output_id``, the run that produced it, the
+provenance bundle recording that run, and the source snapshots it was derived from.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from neo4j import Driver
+
+from maguta.knowledge.query import run_read_only
+
+# Shared tail: a matched (r:Result) becomes a figure with its place, market and sources.
+_FIGURE = """
+MATCH (r)-[:ABOUT]->(place:Place)
+OPTIONAL MATCH (r)-[:AT_MARKET]->(m:Market)
+OPTIONAL MATCH (run:Run)-[:PRODUCED]->(r)
+OPTIONAL MATCH (r)-[:DERIVED_FROM]->(s:Snapshot)
+WITH r, place, m, collect(DISTINCT run) AS runs,
+     collect(DISTINCT {source_id: s.source_id, url: s.url, retrieved_at: s.retrieved_at,
+                       snapshot_id: s.snapshot_id}) AS sources
+RETURN r.output_id AS output_id, r.indicator AS indicator, r.value AS value, r.unit AS unit,
+       r.category AS category, r.period_start AS period_start, r.period_end AS period_end,
+       r.method AS method, place.pcode AS pcode, place.name AS place, m.name AS market,
+       [x IN runs | x.run_id] AS runs, [x IN runs | x.bundle] AS bundles,
+       [x IN sources WHERE x.source_id IS NOT NULL] AS sources
+"""
+
+
+def _month(iso: str) -> int:
+    year, month = iso.split("-")[:2]
+    return int(year) * 12 + int(month)
+
+
+class Lookups:
+    def __init__(self, driver: Driver, database: str | None = None) -> None:
+        self._driver = driver
+        self._database = database
+
+    def _read(self, cypher: str, **params: Any) -> list[dict[str, Any]]:
+        rows, _ = run_read_only(self._driver, cypher, params, self._database)
+        return rows
+
+    def find_place(self, name: str) -> list[dict[str, Any]]:
+        """Places and markets whose name contains ``name`` (case insensitive)."""
+        return self._read(
+            """
+            MATCH (n) WHERE (n:Place OR n:Market) AND toLower(n.name) CONTAINS toLower($name)
+            OPTIONAL MATCH (n)-[:PART_OF|LOCATED_IN]->(parent:Place)
+            RETURN CASE WHEN n:Market THEN 'market' WHEN n:District THEN 'district'
+                        WHEN n:Province THEN 'province' ELSE 'country' END AS kind,
+                   coalesce(n.pcode, n.fnid) AS id, n.name AS name,
+                   parent.pcode AS parent_pcode, parent.name AS parent
+            ORDER BY size(n.name), n.name LIMIT 20
+            """,
+            name=name,
+        )
+
+    def figures(self, pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
+        """Every figure about the place with this P-code, optionally one indicator family."""
+        return self._read(
+            """
+            MATCH (r:Result)-[:ABOUT]->(:Place {pcode: $pcode})
+            WHERE $indicator IS NULL OR r.indicator STARTS WITH $indicator
+            """
+            + _FIGURE
+            + " ORDER BY indicator, market, period_start",
+            pcode=pcode,
+            indicator=indicator,
+        )
+
+    def price_alerts(self, product: str = "maize_grain") -> list[dict[str, Any]]:
+        """Latest ALPS reading per market for a product, highest price warning first.
+
+        Each row also says how many months its reading is behind the newest market's, since
+        a market whose series stopped years ago still has a latest reading.
+        """
+        rows = self._read(
+            """
+            MATCH (r:Result) WHERE r.indicator STARTS WITH 'alps.' AND r.indicator CONTAINS $product
+            """
+            + _FIGURE
+            + " ORDER BY value DESC",
+            product=product,
+        )
+        if rows:
+            newest = max(_month(r["period_start"]) for r in rows)
+            for r in rows:
+                r["months_behind_newest"] = newest - _month(r["period_start"])
+        return rows
+
+    def districts_at_phase(self, min_phase: int = 3, scenario: str = "CS") -> list[dict[str, Any]]:
+        """Districts whose highest zone phase is at least ``min_phase`` in a FEWS NET scenario."""
+        return self._read(
+            """
+            MATCH (r:Result)-[:ABOUT]->(:District)
+            WHERE r.indicator = 'fews_net.max_zone_phase.' + toLower($scenario)
+              AND r.value >= $min_phase
+            """
+            + _FIGURE
+            + " ORDER BY value DESC, place",
+            min_phase=min_phase,
+            scenario=scenario,
+        )
+
+    def query(
+        self, cypher: str, params: dict[str, Any] | None = None
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """A checked read only Cypher query; rows and whether they were truncated."""
+        return run_read_only(self._driver, cypher, params, self._database)

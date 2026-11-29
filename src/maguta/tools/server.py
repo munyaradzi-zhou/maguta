@@ -1,0 +1,75 @@
+"""Maguta's MCP tool server: typed, read only lookups over the knowledge graph.
+
+Any MCP client (Maguta's own agent, Claude Desktop, an IDE) can call these tools. Every
+figure a tool returns carries its ``output_id`` and sources, so a client that quotes the
+figure can cite it, and ``maguta replay`` can reproduce it from the bundle named there.
+
+Run over stdio with ``maguta mcp``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
+
+from maguta.knowledge.query import ReadOnlyCypherError
+from maguta.tools.lookups import Lookups
+
+INSTRUCTIONS = (
+    "Food security figures for Zimbabwe. Every number is a Result with an output_id: quote "
+    "the value with its unit, period and output_id, and never state a figure no tool "
+    "returned. Resolve names with find_place first; figures are keyed by OCHA P-code."
+)
+_READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
+
+
+def build_server(lookups: Lookups) -> MCPServer:
+    server: MCPServer = MCPServer(name="maguta", instructions=INSTRUCTIONS)
+
+    @server.tool(annotations=_READ_ONLY)
+    def find_place(name: str) -> list[dict[str, Any]]:
+        """Find districts, provinces, the country or markets by (part of) their name.
+
+        Returns kind, id (P-code, or FEWS NET market id), name and parent place.
+        """
+        return lookups.find_place(name)
+
+    @server.tool(annotations=_READ_ONLY)
+    def get_figures(pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
+        """All figures about one place, by OCHA P-code (e.g. ZW1601), each with its sources.
+
+        indicator filters by prefix: 'alps.' (price warnings), 'rainfall.',
+        'fews_net.max_zone_phase.' (food insecurity phase) or 'population.'.
+        """
+        return lookups.figures(pcode, indicator)
+
+    @server.tool(annotations=_READ_ONLY)
+    def price_alerts(product: str = "maize_grain") -> list[dict[str, Any]]:
+        """Latest ALPS price warning per market (value is PEW; category Normal to Crisis)."""
+        return lookups.price_alerts(product)
+
+    @server.tool(annotations=_READ_ONLY)
+    def districts_at_phase(min_phase: int = 3, scenario: str = "CS") -> list[dict[str, Any]]:
+        """Districts with a livelihood zone at or above an IPC compatible phase.
+
+        scenario: CS (current), ML1 (near term projection) or ML2 (medium term projection).
+        """
+        return lookups.districts_at_phase(min_phase, scenario)
+
+    @server.tool(annotations=_READ_ONLY)
+    def graph_query(cypher: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Read only Cypher over the Maguta graph, for questions the other tools cannot answer.
+
+        Labels: Place (Country, Province, District), Market, Result, Run, Snapshot.
+        Relationships: PART_OF, LOCATED_IN, ABOUT, AT_MARKET, PRODUCED, DERIVED_FROM, USED.
+        Writes and procedure calls are refused; at most 200 rows are returned.
+        """
+        try:
+            rows, truncated = lookups.query(cypher, params)
+        except ReadOnlyCypherError as exc:
+            return {"error": str(exc)}
+        return {"rows": rows, "truncated": truncated}
+
+    return server

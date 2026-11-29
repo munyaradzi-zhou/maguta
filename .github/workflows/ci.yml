@@ -16,6 +16,18 @@ jobs:
   quality:
     name: Lint, type check, test
     runs-on: ubuntu-latest
+    env:
+      NEO4J_TEST_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+    services:
+      neo4j:
+        image: neo4j:5-community
+        env:
+          NEO4J_AUTH: neo4j/ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://localhost:7474 || exit 1"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
 
@@ -36,4 +48,7 @@ jobs:
         run: uv run mypy src tests
 
       - name: Test
+        env:
+          MAGUTA_NEO4J_TEST_URI: bolt://localhost:7687
+          MAGUTA_NEO4J_TEST_PASSWORD: ${{ env.NEO4J_TEST_PASSWORD }}
         run: uv run pytest -m "not live"

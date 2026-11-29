@@ -19,13 +19,15 @@ dependencies = [
   "truststore>=0.9",
   "openpyxl>=3.1",
   "prov>=2.0",
+  "neo4j>=5.20",
+  "mcp>=1.2",
 ]
 
 [project.optional-dependencies]
 geo = ["geopandas>=1.0"]
 forecast = ["statsmodels>=0.14", "lightgbm>=4.3", "mapie>=0.8"]
-knowledge = ["neo4j>=5.20", "qdrant-client>=1.10"]
-agent = ["langgraph>=0.2", "mcp>=1.0", "openai>=1.40"]
+knowledge = ["qdrant-client>=1.10"]
+agent = ["langgraph>=0.2", "openai>=1.40"]
 serve = ["fastapi>=0.111", "uvicorn>=0.30", "jinja2>=3.1", "playwright>=1.45", "langfuse>=2.36"]
 
 [project.scripts]

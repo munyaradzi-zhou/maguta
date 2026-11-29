@@ -1383,6 +1383,8 @@ source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
+    { name = "mcp" },
+    { name = "neo4j" },
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "pandera" },
@@ -1398,7 +1400,6 @@ dependencies = [
 [package.optional-dependencies]
 agent = [
     { name = "langgraph" },
-    { name = "mcp" },
     { name = "openai" },
 ]
 forecast = [
@@ -1410,7 +1411,6 @@ geo = [
     { name = "geopandas" },
 ]
 knowledge = [
-    { name = "neo4j" },
     { name = "qdrant-client" },
 ]
 serve = [
@@ -1443,8 +1443,8 @@ requires-dist = [
     { name = "langgraph", marker = "extra == 'agent'", specifier = ">=0.2" },
     { name = "lightgbm", marker = "extra == 'forecast'", specifier = ">=4.3" },
     { name = "mapie", marker = "extra == 'forecast'", specifier = ">=0.8" },
-    { name = "mcp", marker = "extra == 'agent'", specifier = ">=1.0" },
-    { name = "neo4j", marker = "extra == 'knowledge'", specifier = ">=5.20" },
+    { name = "mcp", specifier = ">=1.2" },
+    { name = "neo4j", specifier = ">=5.20" },
     { name = "openai", marker = "extra == 'agent'", specifier = ">=1.40" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pandas", specifier = ">=2.2" },

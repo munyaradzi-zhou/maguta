@@ -1,0 +1,38 @@
+# Local services. Start with: docker compose up -d neo4j
+# The password comes from MAGUTA_NEO4J_PASSWORD in .env (never committed).
+services:
+  neo4j:
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/${MAGUTA_NEO4J_PASSWORD:?set MAGUTA_NEO4J_PASSWORD in .env}
+      NEO4J_server_memory_heap_max__size: 1G
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7474 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Throwaway instance for the integration tests (they wipe the graph):
+  #   docker compose --profile test up -d neo4j-test
+  neo4j-test:
+    image: neo4j:5-community
+    profiles: [test]
+    environment:
+      NEO4J_AUTH: neo4j/${MAGUTA_NEO4J_PASSWORD:?set MAGUTA_NEO4J_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:7688:7687"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7474 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  neo4j-data:
