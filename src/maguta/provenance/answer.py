@@ -82,7 +82,10 @@ def answer_prov(answer: Answer, created_at: datetime) -> ProvDocument:
     return doc
 
 
-def write_answer_bundle(answer: Answer, path: Path) -> Path:
+def write_answer_bundle(
+    answer: Answer, path: Path, plan: list[dict[str, Any]] | None = None
+) -> Path:
+    """Write the answer bundle; ``plan`` lists the steps of a planned answer."""
     created_at = datetime.now(UTC)
     payload = {
         "format": ANSWER_FORMAT,
@@ -98,6 +101,7 @@ def write_answer_bundle(answer: Answer, path: Path) -> Path:
             for u in answer.tool_uses
         ],
         "problems": answer.problems,
+        "plan": plan or [],
         "model": answer.model,
         "tokens": answer.tokens,
         "created_at": created_at.isoformat(),

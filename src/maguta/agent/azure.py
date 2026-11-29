@@ -58,7 +58,7 @@ class AzureChat:
         response = self._client.chat.completions.create(
             model=self._deployment,
             messages=list(messages),  # type: ignore[arg-type]
-            tools=list(tools),  # type: ignore[arg-type]
+            tools=list(tools) if tools else openai.omit,  # type: ignore[arg-type]
             temperature=self._temperature,
         )
         message = response.choices[0].message

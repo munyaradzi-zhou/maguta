@@ -121,6 +121,7 @@ docker compose up -d neo4j   # knowledge graph (needs MAGUTA_NEO4J_PASSWORD in .
 uv run maguta graph          # rerun the analyses, write bundles, rebuild the graph
 uv run maguta mcp            # serve the lookup tools over MCP (stdio)
 uv run maguta ask "Which maize markets have price warnings?" --bundle answer.json
+uv run maguta ask --plan "Which Phase 3 districts had under 50% of average rainfall?"
 
 uv run pytest                # unit tests (network calls are mocked)
 uv run mypy src tests        # strict type checking
@@ -130,6 +131,8 @@ uv run ruff check .          # lint
 ### Lookup agent
 
 `maguta ask` answers one question by calling the MCP tools through an Azure OpenAI deployment (set `MAGUTA_AZURE_OPENAI_ENDPOINT`, `MAGUTA_AZURE_OPENAI_API_KEY` and `MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT`). The model only writes language. Before an answer is shown, deterministic checks confirm that every cited `res_` id was returned by a tool, and that every number in the text was returned by a tool or is a rounding of one. A failed check goes back to the model once with the reason; a second failure is a refusal. `--bundle` writes the question, tool calls and cited figures as W3C PROV, each figure pointing to the bundle of the analysis run that produced it.
+
+With `--plan`, a LangGraph plan and execute graph first splits the question into at most five sub questions with dependencies (the decomposition method of my MSc thesis), answers each with the lookup agent using earlier verified answers as context, then combines them under the same checks. A refused step stops the run rather than letting later steps build on it.
 
 ### MCP tools
 

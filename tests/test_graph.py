@@ -211,9 +211,14 @@ def test_lookups_return_figures_with_sources(loaded: Lookups, payload: GraphPayl
     ids = {r["output_id"] for r in payload.nodes["Result"]}
     assert figure["output_id"] in ids
     assert figure["sources"]
-    assert all(s["url"] and s["snapshot_id"].startswith("snp_") for s in figure["sources"])
+    assert all(s["source_id"] and len(s["retrieved_at"]) == 10 for s in figure["sources"])
     assert figure["bundles"]
     assert all(Path(b).exists() for b in figure["bundles"])
+
+    province = payload.nodes["Province"][0]["pcode"]
+    in_province = loaded.figures(province)
+    assert in_province  # a province returns its districts' figures, each named by district
+    assert all(f["pcode"].startswith(province) and f["pcode"] != province for f in in_province)
 
     phases = loaded.districts_at_phase(1, "CS")
     assert phases

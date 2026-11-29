@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 import neo4j
@@ -13,7 +13,8 @@ import pandas as pd
 import typer
 
 from maguta.agent.azure import AzureChat, ModelNotConfiguredError
-from maguta.agent.lookup import LookupAgent
+from maguta.agent.lookup import Answer, LookupAgent
+from maguta.agent.planner import Planner, Step
 from maguta.analytics.alps import alps_by_market, monthly_usd_prices
 from maguta.analytics.food_insecurity import district_phases, exposure
 from maguta.analytics.rainfall import season_to_date
@@ -298,7 +299,10 @@ def _driver() -> neo4j.Driver:
         )
         raise typer.Exit(code=1)
     auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
-    return neo4j.GraphDatabase.driver(settings.neo4j_uri, auth=auth)
+    # Schema hints (e.g. an unknown property in a model written query) are not errors.
+    return neo4j.GraphDatabase.driver(
+        settings.neo4j_uri, auth=auth, notifications_min_severity="OFF"
+    )
 
 
 @app.command()
@@ -329,12 +333,26 @@ def mcp() -> None:
         build_server(Lookups(driver, get_settings().neo4j_database)).run("stdio")
 
 
+def _step_record(step: Step, answer: Answer | None) -> dict[str, Any]:
+    return {
+        "id": step.id,
+        "question": step.question,
+        "depends_on": list(step.depends_on),
+        "answer": answer.text if answer else None,
+        "verified": answer.verified if answer else False,
+        "cited": list(answer.cited) if answer else [],
+    }
+
+
 @app.command()
 def ask(
     question: Annotated[str, typer.Argument(help="A lookup question, e.g. 'maize price alerts'.")],
     bundle: BundleOption = None,
+    plan: Annotated[
+        bool, typer.Option(help="Split a multi step question into sub questions first.")
+    ] = False,
 ) -> None:
-    """Answer a lookup question from the MCP tools; every figure cites its output_id."""
+    """Answer a question from the MCP tools; every figure cites its output_id."""
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         model = AzureChat(get_settings())
@@ -343,7 +361,19 @@ def ask(
         raise typer.Exit(code=1) from exc
     with _driver() as driver:
         agent = LookupAgent(build_server(Lookups(driver, get_settings().neo4j_database)), model)
-        answer = agent.answer(question)
+        steps: list[dict[str, Any]] = []
+        if plan:
+            planned = Planner(agent, model).answer(question)
+            answer = planned.final
+            steps = [_step_record(s, planned.answers.get(s.id)) for s in planned.steps]
+            for record in steps:
+                deps = ",".join(record["depends_on"]) or "-"
+                typer.echo(f"step {record['id']} (after {deps}): {record['question']}")
+            if planned.plan_note:
+                typer.echo(planned.plan_note)
+            typer.echo("")
+        else:
+            answer = agent.answer(question)
     typer.echo(answer.text)
     typer.echo("")
     for use in answer.tool_uses:
@@ -358,7 +388,7 @@ def ask(
         f"{status}; {len(answer.cited)} figures cited; {answer.tokens} tokens ({answer.model})"
     )
     if bundle is not None:
-        typer.echo(f"bundle {write_answer_bundle(answer, bundle)}")
+        typer.echo(f"bundle {write_answer_bundle(answer, bundle, steps)}")
     if not answer.verified:
         raise typer.Exit(code=1)
 
