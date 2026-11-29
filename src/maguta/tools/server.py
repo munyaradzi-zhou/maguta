@@ -37,13 +37,19 @@ def build_server(lookups: Lookups) -> MCPServer:
         return lookups.find_place(name)
 
     @server.tool(annotations=_READ_ONLY)
-    def get_figures(pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
-        """All figures about one place, by OCHA P-code (e.g. ZW1601), each with its sources.
+    def get_figures(pcode: str, indicator: str | None = None) -> dict[str, Any]:
+        """All figures about one place, by OCHA P-code (ZW for national, e.g. ZW1601), with sources.
 
-        indicator filters by prefix: 'alps.' (price warnings), 'rainfall.',
-        'fews_net.max_zone_phase.' (food insecurity phase) or 'population.'.
+        indicator filters by key prefix. Keys held: 'alps.<product>' (price warning, PEW),
+        'rainfall.season_to_date_pct_of_average', 'fews_net.max_zone_phase.cs|ml1|ml2'
+        (highest zone phase in a district) and, for ZW only,
+        'population.in_districts_with_phase3plus_zone.cs|ml1|ml2'. When nothing matches,
+        the reply lists the indicators the place does have.
         """
-        return lookups.figures(pcode, indicator)
+        figures = lookups.figures(pcode, indicator)
+        if figures:
+            return {"figures": figures}
+        return {"figures": [], "available_indicators": lookups.indicators(pcode)}
 
     @server.tool(annotations=_READ_ONLY)
     def price_alerts(product: str = "maize_grain") -> list[dict[str, Any]]:

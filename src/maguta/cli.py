@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
 from typing import Annotated
@@ -11,6 +12,8 @@ import neo4j
 import pandas as pd
 import typer
 
+from maguta.agent.azure import AzureChat, ModelNotConfiguredError
+from maguta.agent.lookup import LookupAgent
 from maguta.analytics.alps import alps_by_market, monthly_usd_prices
 from maguta.analytics.food_insecurity import district_phases, exposure
 from maguta.analytics.rainfall import season_to_date
@@ -32,6 +35,7 @@ from maguta.ingest.http import build_client
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.knowledge.graph import build_payload, load_graph
+from maguta.provenance.answer import write_answer_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
 from maguta.tools.lookups import Lookups
 from maguta.tools.server import build_server
@@ -323,6 +327,40 @@ def mcp() -> None:
     """Serve the Maguta lookup tools over MCP (stdio), for any MCP client."""
     with _driver() as driver:
         build_server(Lookups(driver, get_settings().neo4j_database)).run("stdio")
+
+
+@app.command()
+def ask(
+    question: Annotated[str, typer.Argument(help="A lookup question, e.g. 'maize price alerts'.")],
+    bundle: BundleOption = None,
+) -> None:
+    """Answer a lookup question from the MCP tools; every figure cites its output_id."""
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    try:
+        model = AzureChat(get_settings())
+    except ModelNotConfiguredError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    with _driver() as driver:
+        agent = LookupAgent(build_server(Lookups(driver, get_settings().neo4j_database)), model)
+        answer = agent.answer(question)
+    typer.echo(answer.text)
+    typer.echo("")
+    for use in answer.tool_uses:
+        typer.echo(f"tool {use.name}({use.arguments}) -> {len(use.output_ids)} figures")
+    if not answer.verified:
+        status = "refused: " + "; ".join(answer.problems)
+    elif answer.cited:
+        status = "verified"
+    else:
+        status = "verified (no figures stated)"
+    typer.echo(
+        f"{status}; {len(answer.cited)} figures cited; {answer.tokens} tokens ({answer.model})"
+    )
+    if bundle is not None:
+        typer.echo(f"bundle {write_answer_bundle(answer, bundle)}")
+    if not answer.verified:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

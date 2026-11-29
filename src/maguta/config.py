@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr | None = None
     neo4j_database: str | None = None
 
+    # Chat model for the agent: an Azure OpenAI deployment in Azure AI Foundry (v1 API).
+    azure_openai_endpoint: str | None = None
+    azure_openai_api_key: SecretStr | None = None
+    azure_openai_chat_deployment: str | None = None
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
