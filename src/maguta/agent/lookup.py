@@ -99,6 +99,8 @@ class Answer:
     model: str = ""
     tokens: int = 0
     problems: list[str] = field(default_factory=list)
+    evidence: str = ""  # every tool result this answer saw, for checks that build on it
+    seen: dict[str, dict[str, Any]] = field(default_factory=dict)  # every figure returned
 
 
 def openai_tools(server: MCPServer) -> list[dict[str, Any]]:
@@ -118,7 +120,10 @@ def openai_tools(server: MCPServer) -> list[dict[str, Any]]:
 
 
 def _call(server: MCPServer, name: str, arguments: dict[str, Any]) -> Any:
-    result = asyncio.run(server.call_tool(name, arguments))
+    try:
+        result = asyncio.run(server.call_tool(name, arguments))
+    except Exception as exc:
+        return {"error": f"tool {name} failed: {type(exc).__name__}"}
     if not isinstance(result, CallToolResult) or result.is_error:
         return {"error": f"tool {name} failed"}
     content = result.structured_content
@@ -126,13 +131,25 @@ def _call(server: MCPServer, name: str, arguments: dict[str, Any]) -> Any:
 
 
 def _figures(payload: Any) -> list[dict[str, Any]]:
-    """Every dict carrying an output_id, anywhere in a tool result."""
+    """Every figure in a tool result, as a dict with its ``output_id``.
+
+    Lookup tools return figure dicts keyed ``output_id``. ``graph_query`` rows name their
+    columns freely (``r.output_id``, ``phase_id``) and may hold several figures, so any
+    string that is a whole ``res_`` id marks a figure, carried with its row.
+    """
     found: list[dict[str, Any]] = []
     if isinstance(payload, dict):
         if isinstance(payload.get("output_id"), str):
             found.append(payload)
+        else:
+            found += [
+                {**payload, "output_id": v}
+                for v in payload.values()
+                if isinstance(v, str) and OUTPUT_ID_RE.fullmatch(v)
+            ]
         for v in payload.values():
-            found += _figures(v)
+            if isinstance(v, dict | list):
+                found += _figures(v)
     elif isinstance(payload, list):
         for v in payload:
             found += _figures(v)
@@ -187,14 +204,21 @@ def _matches(raw: str, value: float, allowed: set[float]) -> bool:
     return False
 
 
-def check_answer(text: str, seen: dict[str, dict[str, Any]], tool_text: str) -> list[str]:
-    """Problems with an answer, empty if it passes. ``seen``: figures returned by tools."""
+def check_answer(
+    text: str, seen: dict[str, dict[str, Any]], tool_text: str, question: str = ""
+) -> list[str]:
+    """Problems with an answer, empty if it passes.
+
+    ``seen``: figures returned by tools. Numbers the question itself states (a threshold such
+    as "below 50%") may be repeated; they need no tool behind them.
+    """
     problems = []
     cited = OUTPUT_ID_RE.findall(text)
     unknown = sorted(set(cited) - set(seen))
     if unknown:
         problems.append(f"cites ids no tool returned: {', '.join(unknown)}")
     allowed = {v for _, v in _numbers(_tool_numbers_text(tool_text))}
+    allowed |= {v for _, v in _numbers(question)}
     for figure in seen.values():
         if isinstance(figure.get("value"), int | float):
             allowed.add(float(figure["value"]))
@@ -212,16 +236,20 @@ class LookupAgent:
         self._model = model
         self._tools = openai_tools(server)
 
-    def answer(self, question: str) -> Answer:
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ]
+    def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
+        """Answer ``question``; ``context`` holds verified answers it may build on."""
+        messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        if context:
+            known = "\n".join(f"- {a.question}\n  {a.text}" for a in context)
+            messages.append(
+                {"role": "user", "content": f"Already established, with their ids:\n{known}"}
+            )
+        messages.append({"role": "user", "content": question})
         result = Answer(
             question=question, text="", verified=False, cited=(), model=self._model.name
         )
-        seen: dict[str, dict[str, Any]] = {}
-        tool_text: list[str] = []
+        seen: dict[str, dict[str, Any]] = {k: v for a in context for k, v in a.seen.items()}
+        tool_text: list[str] = [a.evidence for a in context]
         repairs = 0
         for _ in range(MAX_TOOL_ROUNDS + MAX_REPAIRS + 1):
             turn = self._model.complete(messages, self._tools)
@@ -242,7 +270,8 @@ class LookupAgent:
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
                 continue
             text = (turn.content or "").strip()
-            problems = check_answer(text, seen, "\n".join(tool_text))
+            result.seen, result.evidence = seen, "\n".join(tool_text)
+            problems = check_answer(text, seen, result.evidence, question)
             if not problems:
                 cited = tuple(dict.fromkeys(OUTPUT_ID_RE.findall(text)))
                 result.text, result.verified, result.cited = text, True, cited

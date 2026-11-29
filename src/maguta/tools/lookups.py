@@ -20,12 +20,12 @@ OPTIONAL MATCH (r)-[:AT_MARKET]->(m:Market)
 OPTIONAL MATCH (run:Run)-[:PRODUCED]->(r)
 OPTIONAL MATCH (r)-[:DERIVED_FROM]->(s:Snapshot)
 WITH r, place, m, collect(DISTINCT run) AS runs,
-     collect(DISTINCT {source_id: s.source_id, url: s.url, retrieved_at: s.retrieved_at,
-                       snapshot_id: s.snapshot_id}) AS sources
+     collect(DISTINCT {source_id: s.source_id, retrieved_at: left(s.retrieved_at, 10)})
+       AS sources
 RETURN r.output_id AS output_id, r.indicator AS indicator, r.value AS value, r.unit AS unit,
        r.category AS category, r.period_start AS period_start, r.period_end AS period_end,
        r.method AS method, place.pcode AS pcode, place.name AS place, m.name AS market,
-       [x IN runs | x.run_id] AS runs, [x IN runs | x.bundle] AS bundles,
+       [x IN runs | x.bundle] AS bundles,
        [x IN sources WHERE x.source_id IS NOT NULL] AS sources
 """
 
@@ -60,11 +60,16 @@ class Lookups:
         )
 
     def figures(self, pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
-        """Every figure about the place with this P-code, optionally one indicator family."""
+        """Every figure about the place with this P-code, optionally one indicator family.
+
+        A province holds no figures of its own, so its districts' figures are returned,
+        each named by its district.
+        """
         return self._read(
             """
-            MATCH (r:Result)-[:ABOUT]->(:Place {pcode: $pcode})
-            WHERE $indicator IS NULL OR r.indicator STARTS WITH $indicator
+            MATCH (r:Result)-[:ABOUT]->(at:Place)
+            WHERE (at.pcode = $pcode OR (at)-[:PART_OF]->(:Province {pcode: $pcode}))
+              AND ($indicator IS NULL OR r.indicator STARTS WITH $indicator)
             """
             + _FIGURE
             + " ORDER BY indicator, market, period_start",

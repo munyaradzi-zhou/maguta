@@ -1383,6 +1383,7 @@ source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
+    { name = "langgraph" },
     { name = "mcp" },
     { name = "neo4j" },
     { name = "openai" },
@@ -1399,9 +1400,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-agent = [
-    { name = "langgraph" },
-]
 forecast = [
     { name = "lightgbm" },
     { name = "mapie" },
@@ -1440,7 +1438,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "jinja2", marker = "extra == 'serve'", specifier = ">=3.1" },
     { name = "langfuse", marker = "extra == 'serve'", specifier = ">=2.36" },
-    { name = "langgraph", marker = "extra == 'agent'", specifier = ">=0.2" },
+    { name = "langgraph", specifier = ">=0.2" },
     { name = "lightgbm", marker = "extra == 'forecast'", specifier = ">=4.3" },
     { name = "mapie", marker = "extra == 'forecast'", specifier = ">=0.8" },
     { name = "mcp", specifier = ">=1.2" },
@@ -1461,7 +1459,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.12" },
     { name = "uvicorn", marker = "extra == 'serve'", specifier = ">=0.30" },
 ]
-provides-extras = ["geo", "forecast", "knowledge", "agent", "serve"]
+provides-extras = ["geo", "forecast", "knowledge", "serve"]
 
 [package.metadata.requires-dev]
 dev = [
