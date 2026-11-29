@@ -2,6 +2,7 @@
 
 import base64
 import io
+import secrets
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -30,6 +31,8 @@ from tests.staging_fixtures import (
 )
 
 BASE = "https://fdw.test/api"
+# Throwaway credentials generated per run: no literal secrets in the repository.
+USER, PASSWORD = f"user-{secrets.token_hex(4)}", secrets.token_urlsafe(12)
 URL = f"{BASE}/marketpricefacts/"
 
 
@@ -81,7 +84,7 @@ def test_export_by_year_refuses_a_short_year(http_client: httpx.Client) -> None:
             fews.export_csv_by_year("marketpricefacts", {}, 2026, 2026)
 
 
-@pytest.mark.parametrize("auth", [None, httpx.BasicAuth("analyst", "s3cret")])
+@pytest.mark.parametrize("auth", [None, httpx.BasicAuth(USER, PASSWORD)])
 def test_login_is_sent_only_when_configured(
     http_client: httpx.Client, auth: httpx.BasicAuth | None
 ) -> None:
@@ -93,7 +96,7 @@ def test_login_is_sent_only_when_configured(
     if auth is None:
         assert header is None
     else:
-        assert header == "Basic " + base64.b64encode(b"analyst:s3cret").decode()
+        assert header == "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
 
 
 def test_fetch_prices_covers_first_year_to_this_year(
@@ -113,8 +116,8 @@ def test_fetch_prices_covers_first_year_to_this_year(
 
 def test_cli_login_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _fewsnet_auth() is None
-    monkeypatch.setenv("MAGUTA_FEWSNET_USERNAME", "analyst")
-    monkeypatch.setenv("MAGUTA_FEWSNET_PASSWORD", "s3cret")
+    monkeypatch.setenv("MAGUTA_FEWSNET_USERNAME", USER)
+    monkeypatch.setenv("MAGUTA_FEWSNET_PASSWORD", PASSWORD)
     get_settings.cache_clear()
     assert isinstance(_fewsnet_auth(), httpx.BasicAuth)
     get_settings.cache_clear()
