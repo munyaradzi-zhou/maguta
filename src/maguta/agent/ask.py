@@ -16,6 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from maguta import observe
 from maguta.agent.lookup import Answer, ChatModel, LookupAgent
 from maguta.agent.planner import Planner, Step
+from maguta.country import ZIMBABWE, Country
 from maguta.verify.entail import ChatEntailer
 
 
@@ -49,9 +50,11 @@ class Asker:
         server: MCPServer,
         model: ChatModel,
         places: Sequence[str] | Callable[[], Sequence[str]],
+        home: Country = ZIMBABWE,
     ) -> None:
         self.server = server
         self.model = model
+        self.home = home
         self._places = places
         self._cached: tuple[str, ...] | None = None
 
@@ -65,7 +68,9 @@ class Asker:
 
     def ask(self, question: str, plan: bool = False) -> Asked:
         entailer = ChatEntailer(self.model)
-        agent = LookupAgent(self.server, self.model, entailer=entailer, places=self.places)
+        agent = LookupAgent(
+            self.server, self.model, entailer=entailer, places=self.places, home=self.home
+        )
         with observe.span("question", as_type="agent", input=question) as root:
             asked = Asked(answer=Answer(question=question, text="", verified=False, cited=()))
             if plan:

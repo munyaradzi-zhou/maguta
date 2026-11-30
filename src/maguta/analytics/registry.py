@@ -17,6 +17,7 @@ from maguta.analytics.alps import alps_by_market, latest_results, monthly_usd_pr
 from maguta.analytics.food_insecurity import district_phases, phase_results
 from maguta.analytics.rainfall import season_results, season_to_date
 from maguta.core.result import Result
+from maguta.country import ZIMBABWE, Country, country
 from maguta.forecast.results import latest_forecasts
 from maguta.warehouse import read_tables
 
@@ -30,10 +31,16 @@ def _alps(db: Path, params: Mapping[str, str]) -> list[Result]:
     return latest_results(markets, product, unit, inputs)
 
 
+def run_country(params: Mapping[str, str]) -> Country:
+    """The country a run is about: ``params['country']``, Zimbabwe when absent."""
+    return country(params["country"]) if params.get("country") else ZIMBABWE
+
+
 def _rainfall(db: Path, params: Mapping[str, str]) -> list[Result]:
     frames, inputs = read_tables(db, "rainfall")
     as_of = date.fromisoformat(params["as_of"]) if params.get("as_of") else None
-    return season_results(season_to_date(frames["rainfall"], as_of), inputs)
+    start_month = run_country(params).season_start_month
+    return season_results(season_to_date(frames["rainfall"], as_of, start_month), inputs)
 
 
 def _districts(db: Path, params: Mapping[str, str]) -> list[Result]:
@@ -42,7 +49,7 @@ def _districts(db: Path, params: Mapping[str, str]) -> list[Result]:
     phases = district_phases(
         frames["fewsnet_ipc"], frames["population"], params.get("scenario", "CS"), month
     )
-    return phase_results(phases, inputs)
+    return phase_results(phases, inputs, run_country(params).pcode)
 
 
 def _forecast(db: Path, params: Mapping[str, str]) -> list[Result]:

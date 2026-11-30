@@ -25,8 +25,8 @@ import re
 
 import pandas as pd
 
-from maguta.analytics.alps import COUNTRY_PCODE
 from maguta.core.result import Period, Result
+from maguta.country import NATIONAL_MARKETS
 from maguta.forecast.backtest import (
     LEVELS,
     MIN_HISTORY,
@@ -51,7 +51,7 @@ def _location(panel: Panel, series: str) -> str | None:
     for column in ("admin2_pcode", "admin1_pcode"):
         if isinstance(row.get(column), str):
             return str(row[column])
-    return COUNTRY_PCODE if panel.national[series] else None
+    return NATIONAL_MARKETS.get(str(row["fnid"])) if panel.national[series] else None
 
 
 def _target_period(t: int) -> Period:

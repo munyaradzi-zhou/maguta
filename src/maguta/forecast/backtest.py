@@ -27,7 +27,8 @@ from typing import Any
 
 import pandas as pd
 
-from maguta.analytics.alps import NATIONAL_FNIDS, monthly_usd_prices
+from maguta.analytics.alps import monthly_usd_prices
+from maguta.country import NATIONAL_MARKETS
 from maguta.forecast.card import NOTES, model_card
 from maguta.forecast.models import (
     BASELINES,
@@ -76,7 +77,7 @@ def build_panel(prices: pd.DataFrame, products: Sequence[tuple[str, str]] = PROD
             m.assign(
                 product=product,
                 series=product + "|" + m["fnid"].astype(str),
-                national=m["fnid"].isin(list(NATIONAL_FNIDS)),
+                national=m["fnid"].isin(list(NATIONAL_MARKETS)),
             )
         )
     frame = pd.concat(frames, ignore_index=True)

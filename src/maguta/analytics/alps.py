@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 
 from maguta.core.result import Period, Result
+from maguta.country import NATIONAL_MARKETS
 
 METHOD = "alps@1"
 MIN_MONTHS = 36
@@ -44,17 +45,6 @@ MIN_COVERAGE = 0.6
 # Relative residual size below which the fit is treated as exact (floating point noise).
 EXACT_FIT_TOLERANCE = 1e-9
 MONTHS_PER_YEAR = 12
-
-# FEWS NET composite "markets" without a district: national figures, located at the
-# country P-code. Verified 2026-11-29 as the only unlocated FEWS NET markets in Zimbabwe;
-# any other unlocated market gets no location (and no Result).
-NATIONAL_FNIDS = {
-    "ZW0000M049": "National",
-    "ZW0000M127": "Rural Average",
-    "ZW0000M128": "Urban Average",
-    "ZW0000M129": "National average",
-}
-COUNTRY_PCODE = "ZW"
 
 
 class Phase(StrEnum):
@@ -190,8 +180,8 @@ def alps_by_market(monthly: pd.DataFrame) -> list[MarketAlps]:
         ["fnid", "market", "admin1_pcode", "admin2_pcode"], dropna=False, sort=True
     ):
         location = next((str(p) for p in (admin2, admin1) if isinstance(p, str)), None)
-        if location is None and fnid in NATIONAL_FNIDS:
-            location = COUNTRY_PCODE
+        if location is None:
+            location = NATIONAL_MARKETS.get(str(fnid))
         series = group.set_index("month")["price"]
         try:
             fit, reason = fit_alps(series), None

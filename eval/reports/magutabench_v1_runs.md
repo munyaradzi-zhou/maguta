@@ -1,4 +1,4 @@
-# MagutaBench v1.1: runs compared
+# MagutaBench v1.2: runs compared
 
 ## K across runs
 
@@ -60,12 +60,12 @@ Cost per answer: `chat-mini` 1,561 tokens, 4.1 s median; `chat-miniv2` 1,586 tok
 | lookup | 35 | 25/35 (71%) | 14/35 (40%) |
 | computation | 25 | 0/25 (0%) | 0/25 (0%) |
 | multi hop | 30 | 2/30 (7%) | 0/30 (0%) |
-| trap | 30 | 4/30 (13%) | 14/30 (47%) |
+| trap | 30 | 3/30 (10%) | 14/30 (47%) |
 | report | 15 | 0/15 (0%) | 0/15 (0%) |
-| **all** | 135 | 31/135 (23%) | 28/135 (21%) |
+| **all** | 135 | 30/135 (22%) | 28/135 (21%) |
 
 | From | To | Paired | Right only in To | Right only in From | p |
 |---|---|---|---|---|---|
-| `chat-mini` | `chat-miniv2` | 135 | 12 | 15 | 0.7 |
+| `chat-mini` | `chat-miniv2` | 135 | 13 | 15 | 0.85 |
 
 Cost per answer: `chat-mini` 103 tokens, 1.7 s median; `chat-miniv2` 281 tokens, 3.2 s median.

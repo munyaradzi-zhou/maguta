@@ -41,9 +41,9 @@ def band(pct: float) -> str:
     return BANDS[-1][1]
 
 
-def season_start(as_of: date) -> date:
-    year = as_of.year if as_of.month >= SEASON_START_MONTH else as_of.year - 1
-    return date(year, SEASON_START_MONTH, 1)
+def season_start(as_of: date, start_month: int = SEASON_START_MONTH) -> date:
+    year = as_of.year if as_of.month >= start_month else as_of.year - 1
+    return date(year, start_month, 1)
 
 
 def dekad_end(start: pd.Timestamp) -> date:
@@ -65,8 +65,13 @@ class SeasonToDate:
     incomplete: dict[str, int]  # pcode -> dekads present, for districts left out
 
 
-def season_to_date(rainfall: pd.DataFrame, as_of: date | None = None) -> SeasonToDate:
-    """District (admin 2) season to date totals up to the latest dekad on or before ``as_of``."""
+def season_to_date(
+    rainfall: pd.DataFrame, as_of: date | None = None, start_month: int = SEASON_START_MONTH
+) -> SeasonToDate:
+    """District (admin 2) season to date totals up to the latest dekad on or before ``as_of``.
+
+    The season starts on the first of ``start_month`` (the country's rainy season).
+    """
     districts = rainfall[rainfall["adm_level"] == 2]  # noqa: PLR2004
     if as_of is not None:
         districts = districts[districts["date"] <= pd.Timestamp(as_of)]
@@ -74,7 +79,7 @@ def season_to_date(rainfall: pd.DataFrame, as_of: date | None = None) -> SeasonT
         msg = "no district rainfall on or before the requested date"
         raise ValueError(msg)
     last = pd.Timestamp(districts["date"].max())
-    start = season_start(last.date())
+    start = season_start(last.date(), start_month)
     season = districts[districts["date"] >= pd.Timestamp(start)]
     expected = len(expected_dekads(start, last))
 

@@ -384,7 +384,7 @@ def test_cli_bench_guards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
         yield None
 
     monkeypatch.setattr(cli, "_driver", no_driver)
-    monkeypatch.setattr(magutabench, "graph_snapshots", lambda _: ["snp_other"])
+    monkeypatch.setattr(magutabench, "graph_snapshots", lambda *_: ["snp_other"])
     out = runner.invoke(cli.app, ["bench", "run", "B0", "--bench", str(path)])
     assert out.exit_code == 1
     assert "other snapshots" in out.output
@@ -393,7 +393,7 @@ def test_cli_bench_guards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     out = runner.invoke(cli.app, ["bench", "report", "--bench", str(path)])
     assert out.exit_code == 1
 
-    monkeypatch.setattr(magutabench, "graph_snapshots", lambda _: ["snp_a"])
+    monkeypatch.setattr(magutabench, "graph_snapshots", lambda *_: ["snp_a"])
     monkeypatch.setattr(
         cli,
         "_system",

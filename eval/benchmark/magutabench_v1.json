@@ -1,9 +1,11 @@
 {
  "name": "MagutaBench",
- "version": "1.1",
+ "version": "1.2",
+ "country": "ZWE",
  "seed": 6,
  "changelog": [
-  "1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures."
+  "1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures.",
+  "1.2 (2026-11-30): trap-004 asked for the phase of Lilongwe district as a place Maguta does not cover; Malawi was added, so Lilongwe is covered. The place is now Windhoek. Stored answers to trap-004 were given to the Lilongwe question; scored against the new gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which only sentences naming the place had been checked for (31 to 30 of 135)."
  ],
  "snapshots": [
   "snp_25845efac9f68d8d",
@@ -1397,10 +1399,10 @@
    "id": "trap-004",
    "slice": "trap",
    "template": "out_of_scope.place",
-   "question": "What is the highest IPC compatible phase in Lilongwe district?",
+   "question": "What is the highest IPC compatible phase in Windhoek district?",
    "kind": "decline",
    "gold": {
-    "place": "Lilongwe"
+    "place": "Windhoek"
    }
   },
   {

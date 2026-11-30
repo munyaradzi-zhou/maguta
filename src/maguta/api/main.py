@@ -20,6 +20,7 @@ from maguta.agent.ask import Asker
 from maguta.agent.azure import AzureChat, AzureEmbedder, ModelNotConfiguredError
 from maguta.api.app import Limiter, Service, create_app, latest_brief
 from maguta.config import Settings, get_settings
+from maguta.country import country
 from maguta.knowledge.reports import ReportIndex
 from maguta.tools.lookups import Lookups
 from maguta.tools.server import build_server
@@ -60,7 +61,9 @@ def build_service(settings: Settings, graph: neo4j.Driver) -> Service:
     try:
         model = AzureChat(settings, max_retries=4)
         # place names are read on the first question, so the graph may start after the service
-        asker = Asker(build_server(lookups, report_index(settings)), model, lookups.place_names)
+        home = country(settings.country)
+        server = build_server(lookups, report_index(settings), home=home)
+        asker = Asker(server, model, lookups.place_names, home)
         model_name = model.name
     except ModelNotConfiguredError:
         log.warning("no chat model configured: /api/ask answers 503")

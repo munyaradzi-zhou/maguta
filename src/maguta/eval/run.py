@@ -19,21 +19,25 @@ from pathlib import Path
 from typing import Any
 
 from maguta.eval.bench import CHANGELOG as BENCH_CHANGELOG
-from maguta.eval.bench import SLICES, Bench, Question
+from maguta.eval.bench import SLICES, Bench, Question, bench_stem
 from maguta.eval.score import _DECLINE_RE, CHANGELOG, Reply, score, should_refuse
 from maguta.eval.systems import System, SystemAnswer
 
 ANSWERABLE = ("value", "phase", "set", "report")
 
 
-def answers_path(directory: Path, version: str, system: str, tag: str) -> Path:
+def answers_path(
+    directory: Path, version: str, system: str, tag: str, country: str = "ZWE"
+) -> Path:
     """Answers of one system in one run; ``tag`` names the run (the model deployment)."""
-    return directory / f"magutabench_v{version.partition('.')[0]}_{system}_{tag}.jsonl"
+    return directory / f"{bench_stem(version, country)}_{system}_{tag}.jsonl"
 
 
-def discover(directory: Path, version: str) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
-    """Every stored run: tag → system → id → record."""
-    prefix = f"magutabench_v{version.partition('.')[0]}_"
+def discover(
+    directory: Path, version: str, country: str = "ZWE"
+) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
+    """Every stored run of one country's bench: tag → system → id → record."""
+    prefix = bench_stem(version, country) + "_"
     runs: dict[str, dict[str, dict[str, dict[str, Any]]]] = {}
     for path in sorted(directory.glob(prefix + "*_*.jsonl")):
         system, _, tag = path.stem.removeprefix(prefix).partition("_")
@@ -247,6 +251,7 @@ def report(bench: Bench, results: dict[str, dict[str, dict[str, Any]]], title: s
             "",
             "K outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())) + ".",
         ]
+    hand_check = bench.stem.replace("magutabench", "hand_check")
     lines += [
         "",
         "## Notes",
@@ -255,8 +260,8 @@ def report(bench: Bench, results: dict[str, dict[str, dict[str, Any]]], title: s
         "- Scoring is rule based (`maguta.eval.score`): a decline is read from wording, and a "
         "set answer from the district names it mentions. Each verdict records its reason in "
         "the answer files.",
-        f"- Hand check: {len(bench.hand_check)} questions sampled; recomputed from the raw "
-        "snapshots, 27 of 27 agree (`eval/benchmark/hand_check_v1.md`).",
+        f"- Hand check: {len(bench.hand_check)} questions sampled and recomputed from the raw "
+        f"snapshots; result in `eval/benchmark/{hand_check}.md`.",
         "",
         "## Bench changelog",
         "",

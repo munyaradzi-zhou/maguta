@@ -24,6 +24,9 @@ class Country:
     fewsnet_region: str = "southern-africa"
     season_start_month: int = 10  # the rainy season's first month (October)
     currencies: tuple[str, ...] = ("USD",)  # what its market prices are quoted in
+    # FEWS NET composite markets with no district: national figures, located at the
+    # country P-code. Any other unlocated market gets no location (and no Result).
+    national_fnids: tuple[str, ...] = ()
 
     def source(self, kind: str) -> str:
         """The source id of ``kind`` for this country, e.g. ``ipc`` → ``ipc_zwe``."""
@@ -48,6 +51,9 @@ ZIMBABWE = Country(
     longitude=(25.0, 33.2),
     fewsnet_slug="zimbabwe",
     currencies=("USD", "ZWL", "ZWG"),
+    # National, Rural Average, Urban Average, National average; verified 2026-11-29 as
+    # the only unlocated FEWS NET markets in Zimbabwe
+    national_fnids=("ZW0000M049", "ZW0000M127", "ZW0000M128", "ZW0000M129"),
 )
 
 MALAWI = Country(
@@ -60,9 +66,12 @@ MALAWI = Country(
     fewsnet_slug="malawi",
     season_start_month=11,  # rains start in November in most of Malawi
     currencies=("MWK", "USD"),
+    national_fnids=("MW0000M053",),  # "National"; the only unlocated market, 2026-11-30
 )
 
 COUNTRIES = {c.iso3: c for c in (ZIMBABWE, MALAWI)}
+# FEWS NET market ids are unique across countries, so one map serves every country
+NATIONAL_MARKETS = {f: c.pcode for c in COUNTRIES.values() for f in c.national_fnids}
 
 
 def country(iso3: str) -> Country:

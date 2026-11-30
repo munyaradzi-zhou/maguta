@@ -38,6 +38,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Protocol
 
+from maguta.country import COUNTRIES
 from maguta.verify.freshness import passage_age, stale_age
 
 # Citable ids: computed figures (res_) and report passages (psg_).
@@ -255,8 +256,15 @@ def _row_numbers(figure: Mapping[str, Any]) -> set[float]:
     return out
 
 
+# a figure about a district is also about its country: "in Malawi, Balaka ..." names both
+_COUNTRY_NAMES = {c.pcode: c.name.lower() for c in COUNTRIES.values()}
+
+
 def _names(figure: Mapping[str, Any]) -> set[str]:
-    return {str(figure[k]).lower() for k in ("place", "market") if figure.get(k)}
+    names = {str(figure[k]).lower() for k in ("place", "market") if figure.get(k)}
+    if country := _COUNTRY_NAMES.get(str(figure.get("country") or "")):
+        names.add(country)
+    return names
 
 
 def _currencies(text: str) -> set[str]:
