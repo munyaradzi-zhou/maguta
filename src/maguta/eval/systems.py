@@ -68,7 +68,7 @@ class System(Protocol):
 
 
 class Full:
-    """K full: planner, tools, claim ledger, entailment, outcome policy."""
+    """K: tools, claim ledger, entailment, outcome policy; with ``plan`` the planner first."""
 
     def __init__(
         self,
@@ -76,7 +76,7 @@ class Full:
         model: ChatModel,
         entailer: ChatEntailer,
         *,
-        plan: bool = True,
+        plan: bool = False,
         name: str = "K",
     ) -> None:
         self._agent = agent

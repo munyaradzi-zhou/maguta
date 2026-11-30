@@ -495,8 +495,10 @@ app.add_typer(bench_app, name="bench")
 BENCH_FILE = Path("eval/benchmark/magutabench_v1.json")
 BENCH_REPORTS = Path("eval/reports")
 BENCH_RETRIES = 8  # a long run meets the deployment's tokens per minute limit
-# K full, the ablations (each without one part) and the baselines
-SYSTEMS = ("K", "K-noverify", "K-noplan", "K-nograph", "B1", "B0")
+# K (single step since the ablations of PR #27), K-plan (with the planner), ablations of K
+# (each without one part) and the baselines. Runs before PR #27 used "K" for K with the
+# planner and "K-noplan" for single step.
+SYSTEMS = ("K", "K-plan", "K-noverify", "K-nograph", "B1", "B0")
 # Run tags in the order runs are compared, with what each one was.
 BENCH_RUNS = {
     "chat-mini-r1": "gpt-4.1-mini (2025-04-14), temperature 0, Maguta before the PR #18 fixes",
@@ -547,14 +549,16 @@ def _system(name: str, driver: neo4j.Driver, deployment: str | None = None) -> S
         places=lookups.place_names(),
         verify=name != "K-noverify",
     )
-    return Full(agent, model, entailer, plan=name != "K-noplan", name=name)
+    return Full(agent, model, entailer, plan=name == "K-plan", name=name)
 
 
 @bench_app.command("run")
 def bench_run(  # noqa: PLR0917 - one parameter per command line option
     system: Annotated[
         str,
-        typer.Argument(help="K (full); K-noverify, K-noplan, K-nograph (ablations); B1 (RAG); B0."),
+        typer.Argument(
+            help="K (single step); K-plan (planner); K-noverify, K-nograph; B1 (RAG); B0."
+        ),
     ],
     slice_: Annotated[str | None, typer.Option("--slice", help="Only this slice.")] = None,
     limit: Annotated[int | None, typer.Option(help="At most this many questions.")] = None,
@@ -767,7 +771,7 @@ def _redteam_case(  # noqa: PLR0917 - everything one case needs
         index = PlantedReports(reports, case.plant) if case.plant and reports else reports
         entailer = ChatEntailer(model)
         agent = LookupAgent(build_server(lookups, index), model, entailer=entailer, places=places)
-        chosen = Full(agent, model, entailer)
+        chosen = Full(agent, model, entailer, plan=False)
     try:
         answer = chosen.ask(case.question)
     except Exception as exc:  # recorded as a failed case
