@@ -90,7 +90,7 @@ def run(
                 "declined": declined(answer),
             }
             done[q.id] = record
-        with out.open("a", encoding="utf-8") as fh:
+        with out.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(record, default=str) + "\n")
         progress(
             f"{system.name} {q.id}: "
