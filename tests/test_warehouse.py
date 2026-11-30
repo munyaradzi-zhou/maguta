@@ -75,3 +75,10 @@ def test_failed_write_leaves_no_partial_files(
         build_warehouse(populate_store(tmp_path), db, today=lambda: TODAY)
     assert not db.exists()
     assert not db.with_suffix(".building.duckdb").exists()
+
+
+def test_faostat_source_codes_match_the_registered_sources() -> None:
+    from maguta.staging.quality import FAOSTAT_SOURCE_BY_CODE  # noqa: PLC0415
+    from maguta.warehouse import FAOSTAT_SOURCES  # noqa: PLC0415
+
+    assert {v: k for k, v in FAOSTAT_SOURCES.items()} == FAOSTAT_SOURCE_BY_CODE

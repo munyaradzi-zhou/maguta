@@ -32,10 +32,11 @@ from maguta.staging.units import parse_unit
 FEWS_NET_FIRST_REPORT = pd.Timestamp(2019, 1, 1)
 
 
-def parse_cod_admin(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """OCHA COD-AB workbook → (admin1, admin2) tables."""
-    raw1 = pd.read_excel(path, sheet_name="zwe_admin1")
-    raw2 = pd.read_excel(path, sheet_name="zwe_admin2")
+def parse_cod_admin(path: Path, country: Country = ZIMBABWE) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """OCHA COD-AB workbook → (admin1, admin2) tables; sheets are named <iso3>_admin<n>."""
+    prefix = country.iso3.lower()
+    raw1 = pd.read_excel(path, sheet_name=f"{prefix}_admin1")
+    raw2 = pd.read_excel(path, sheet_name=f"{prefix}_admin2")
     admin1 = raw1.rename(columns={"adm1_pcode": "pcode", "adm1_name": "name"})[["pcode", "name"]]
     admin2 = raw2.rename(
         columns={"adm2_pcode": "pcode", "adm2_name": "name", "adm1_pcode": "admin1_pcode"}
@@ -60,13 +61,19 @@ def parse_wfp_markets(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
     return MarketsSchema.validate(staged)
 
 
-def parse_wfp_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+def parse_wfp_prices(path: Path, gazetteer: Gazetteer, country: Country = ZIMBABWE) -> pd.DataFrame:
     """WFP food prices CSV → prices table with P-codes and standard unit prices.
 
     The original currency and unit are kept. ``usd_per_std_unit`` is the USD price per kg
-    or per litre, present only when the unit is a convertible mass or volume.
+    or per litre, present only when the unit is a convertible mass or volume. Rows priced
+    in a currency the country does not use are not its prices (Malawi's file carries a
+    Somali market priced in shillings) and are dropped; ``attrs["foreign"]`` counts them
+    per market for the quality report.
     """
     raw = pd.read_csv(path)
+    foreign = ~raw["currency"].isin(country.currencies)
+    dropped = raw.loc[foreign].groupby("market").size().to_dict()
+    raw = raw.loc[~foreign].reset_index(drop=True)
     admin1, admin2 = gazetteer.resolve(raw["admin1"], raw["admin2"])
     units = [parse_unit(u) for u in raw["unit"]]
     unit_std = pd.Series([u.unit if u else None for u in units], index=raw.index, dtype="object")
@@ -94,15 +101,47 @@ def parse_wfp_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
             "usd_per_std_unit": raw["usdprice"] / unit_qty,
         }
     )
-    return PricesSchema.validate(staged)
+    staged = PricesSchema.validate(staged)
+    staged.attrs["foreign"] = dropped
+    return staged
+
+
+RAINFALL_VALUES = ("rfh", "rfh_avg", "r1h", "r1h_avg", "r3h", "r3h_avg", "rfq", "r1q", "r3q")
 
 
 def parse_rainfall(path: Path) -> pd.DataFrame:
-    """CHIRPS subnational rainfall CSV → rainfall table (admin 1 and admin 2 rows)."""
+    """CHIRPS subnational rainfall CSV → rainfall table (admin 1 and admin 2 rows).
+
+    Some files hold more than one geometry under one P-code (Malawi: a 7 pixel piece next
+    to the 896 pixel region, an island beside its district). Those rows are merged into
+    one per date and P-code, each value weighted by its geometry's pixel count; how many
+    P-codes were merged is kept in ``attrs["merged_pcodes"]`` for the quality report.
+    """
     raw = pd.read_csv(path)
-    staged = raw.drop(columns=["adm_id", "n_pixels"]).rename(columns={"PCODE": "pcode"})
-    staged["date"] = pd.to_datetime(staged["date"], format="%Y-%m-%d")
-    return RainfallSchema.validate(staged)
+    raw["date"] = pd.to_datetime(raw["date"], format="%Y-%m-%d")
+    keys = ["date", "adm_level", "PCODE"]
+    shared = raw.groupby(["adm_level", "PCODE"])["adm_id"].nunique()
+    merged = sorted(shared[shared > 1].index.get_level_values("PCODE"))
+    if merged:
+        weight = raw["n_pixels"].fillna(0)
+        values = [c for c in RAINFALL_VALUES if c in raw]
+        weighted = raw[keys].copy()
+        for c in values:
+            weighted[c] = raw[c] * weight
+            weighted[f"{c}_w"] = weight.where(raw[c].notna(), 0)
+        sums = weighted.groupby(keys, as_index=False).sum(min_count=1)
+        for c in values:
+            sums[c] = sums[c] / sums.pop(f"{c}_w").replace(0, float("nan"))
+        version = raw.groupby(keys)["version"].agg(
+            lambda v: "final" if (v == "final").all() else v.iloc[0]
+        )
+        raw = sums.merge(version.reset_index(), on=keys)
+    staged = raw.drop(columns=["adm_id", "n_pixels"], errors="ignore").rename(
+        columns={"PCODE": "pcode"}
+    )
+    staged = RainfallSchema.validate(staged)
+    staged.attrs["merged_pcodes"] = merged
+    return staged
 
 
 def parse_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
@@ -168,14 +207,24 @@ def parse_fewsnet_ipc(
     return FewsNetIpcSchema.validate(staged)
 
 
-def parse_fewsnet_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+def parse_fewsnet_prices(
+    path: Path, gazetteer: Gazetteer, country: Country = ZIMBABWE
+) -> pd.DataFrame:
     """FEWS NET ``marketpricefacts`` export (raw schedule) → prices table with P-codes.
 
     Keeps the original currency, unit and price. ``usd_per_common_unit`` is FEWS NET's own
     conversion to USD per kg, litre or item, present only where it holds an exchange rate.
-    Pass a gazetteer built with ``FEWS_NET_ADMIN2``.
+    Pass a gazetteer built with ``FEWS_NET_ADMIN2``. Coordinates outside the country's
+    box are publishing errors (Malawi: Mbaluku at latitude 60, Mzimba at 12) and become
+    missing; the prices are kept, and ``attrs["bad_coordinates"]`` names the markets.
     """
     raw = pd.read_csv(path, encoding="utf-8-sig", low_memory=False)
+    (lat_lo, lat_hi), (lon_lo, lon_hi) = country.latitude, country.longitude
+    outside = raw["latitude"].notna() & ~(
+        raw["latitude"].between(lat_lo, lat_hi) & raw["longitude"].between(lon_lo, lon_hi)
+    )
+    bad = sorted(raw.loc[outside, "market"].dropna().unique())
+    raw.loc[outside, ["latitude", "longitude"]] = float("nan")
     if not (raw["common_currency"] == "USD").all():
         msg = "FEWS NET common currency is no longer USD; review usd_per_common_unit"
         raise ValueError(msg)
@@ -209,7 +258,9 @@ def parse_fewsnet_prices(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
             "source_document": raw["source_document"],
         }
     )
-    return FewsNetPricesSchema.validate(staged)
+    staged = FewsNetPricesSchema.validate(staged)
+    staged.attrs["bad_coordinates"] = bad
+    return staged
 
 
 class CoverageError(ValueError):
@@ -325,6 +376,7 @@ def parse_faostat(path: Path, dataset: str, country: Country = ZIMBABWE) -> pd.D
         if "Months Code" in raw
         else pd.Series(pd.NA, index=raw.index)
     )
+    censored = raw["Value"].astype(str).str.startswith("<")
     staged = pd.DataFrame(
         {
             "dataset": dataset,
@@ -336,9 +388,11 @@ def parse_faostat(path: Path, dataset: str, country: Country = ZIMBABWE) -> pd.D
             "year_end": years.str[-1],
             "month": months.astype("Int64"),
             "unit": raw["Unit"],
-            "value": pd.to_numeric(raw["Value"]),
+            # "<0.1" (below the reporting threshold) is censored: missing, not a number
+            "value": pd.to_numeric(raw["Value"].where(~censored)),
             "flag": raw["Flag"].fillna(""),
             "note": raw["Note"],
+            "censored": censored,
         }
     ).reset_index(drop=True)
     return FaostatSchema.validate(staged)

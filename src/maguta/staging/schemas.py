@@ -7,14 +7,16 @@ import pandera.pandas as pa
 from pandera.typing import Series
 
 from maguta.core.result import PCODE_PATTERN
-from maguta.country import region_bounds
+from maguta.country import COUNTRIES, region_bounds
 
 # The box around every covered country (maguta.country), with a small margin.
 _LAT, _LON = region_bounds()
 LATITUDE_BOUNDS = {"min_value": _LAT[0], "max_value": _LAT[1]}
 LONGITUDE_BOUNDS = {"min_value": _LON[0], "max_value": _LON[1]}
 
-CURRENCIES = ("USD", "ZWL", "ZWG")
+# FEWS NET ids start with the country code of a covered country
+FNID_PATTERN = "^(?:" + "|".join(c.iso2 for c in COUNTRIES.values()) + ")"
+CURRENCIES = ("USD", "ZWL", "ZWG", "MWK")
 IPC_PHASES = ("1", "2", "3", "4", "5", "3+", "all")
 IPC_VALIDITY = ("current", "first projection", "second projection")
 
@@ -72,7 +74,7 @@ class PricesSchema(pa.DataFrameModel):
     unit_std: Series[str] = pa.Field(nullable=True, isin=["kg", "l"])
     unit_qty: Series[float] = pa.Field(nullable=True, gt=0)
     pricetype: Series[str] = pa.Field(isin=["Retail", "Wholesale"])
-    priceflag: Series[str] = pa.Field(isin=["actual", "aggregate", "forecast"])
+    priceflag: Series[str] = pa.Field(isin=["actual", "aggregate", "forecast", "actual,aggregate"])
     currency: Series[str] = pa.Field(isin=list(CURRENCIES))
     price: Series[float] = pa.Field(gt=0)
     usd_price: Series[float] = pa.Field(gt=0)
@@ -160,7 +162,7 @@ class FewsNetIpcSchema(pa.DataFrameModel):
     scenario: Series[str] = pa.Field(isin=list(FEWS_NET_SCENARIOS))
     projection_start: Series[pa.DateTime]
     projection_end: Series[pa.DateTime]
-    fnid: Series[str] = pa.Field(str_matches=r"^ZW")
+    fnid: Series[str] = pa.Field(str_matches=FNID_PATTERN)
     unit_type: Series[str] = pa.Field(isin=list(FEWS_NET_UNIT_TYPES))
     zone: Series[str] = pa.Field(str_length={"min_value": 1})
     admin1_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
@@ -203,7 +205,7 @@ class FewsNetIpcSchema(pa.DataFrameModel):
         return df["admin2_pcode"].notna() == (df["unit_type"] == "fsc_admin_lhz")
 
 
-FEWS_NET_CURRENCIES = ("USD", "ZAR", "ZWL", "ZWL_cash", "ZWG_cash")
+FEWS_NET_CURRENCIES = ("USD", "ZAR", "ZWL", "ZWL_cash", "ZWG_cash", "MWK")
 FEWS_NET_PRICE_STATUSES = ("Collected", "Not Available", "Not Collected", "Missing Historic Data")
 
 
@@ -214,7 +216,7 @@ class FewsNetPricesSchema(pa.DataFrameModel):
     dataseries: Series[int]
     period_date: Series[pa.DateTime]
     start_date: Series[pa.DateTime]
-    fnid: Series[str] = pa.Field(str_matches=r"^ZW")
+    fnid: Series[str] = pa.Field(str_matches=FNID_PATTERN)
     market: Series[str]
     admin1_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
     admin2_pcode: Series[str] = pa.Field(nullable=True, str_matches=PCODE_PATTERN)
@@ -365,6 +367,7 @@ class FaostatSchema(pa.DataFrameModel):
     value: Series[float] = pa.Field(nullable=True)
     flag: Series[str]
     note: Series[str] = pa.Field(nullable=True)
+    censored: Series[bool]  # published as below a threshold, e.g. "<0.1"
 
     class Config:
         strict = True
@@ -377,5 +380,5 @@ class FaostatSchema(pa.DataFrameModel):
 
     @pa.dataframe_check
     def value_missing_only_when_flagged(cls, df: pd.DataFrame) -> pd.Series:
-        """An empty value must carry one of FAOSTAT's missing value flags."""
-        return df["value"].notna() | df["flag"].isin(list(FAOSTAT_MISSING_FLAGS))
+        """An empty value must carry a missing value flag, or be censored ("<0.1")."""
+        return df["value"].notna() | df["flag"].isin(list(FAOSTAT_MISSING_FLAGS)) | df["censored"]

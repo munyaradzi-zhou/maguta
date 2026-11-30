@@ -45,7 +45,7 @@ def test_zimbabwe_source_ids_are_the_registered_ones() -> None:
 
 def test_lookup_by_code_and_an_unknown_country() -> None:
     assert country("zwe") is ZIMBABWE
-    with pytest.raises(ValueError, match="Maguta covers ZWE"):
+    with pytest.raises(ValueError, match="Maguta covers MWI, ZWE"):
         country("ABC")
 
 

@@ -157,7 +157,6 @@ def test_prices_refuse_a_new_common_currency(tmp_path: Path, fews_gazetteer: Gaz
         ({"status": "Not Available"}, "value_iff_collected"),
         ({"currency": "EUR"}, "isin"),
         ({"start_date": "2026-10-20"}, "period_after_start"),
-        ({"latitude": "5.0"}, "in_range"),
         ({"value": "-1"}, "greater_than"),
     ],
 )

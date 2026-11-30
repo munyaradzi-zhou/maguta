@@ -23,6 +23,7 @@ class Country:
     fewsnet_slug: str  # fews.net/<region>/<slug>/... report pages
     fewsnet_region: str = "southern-africa"
     season_start_month: int = 10  # the rainy season's first month (October)
+    currencies: tuple[str, ...] = ("USD",)  # what its market prices are quoted in
 
     def source(self, kind: str) -> str:
         """The source id of ``kind`` for this country, e.g. ``ipc`` → ``ipc_zwe``."""
@@ -46,9 +47,22 @@ ZIMBABWE = Country(
     latitude=(-22.6, -15.4),
     longitude=(25.0, 33.2),
     fewsnet_slug="zimbabwe",
+    currencies=("USD", "ZWL", "ZWG"),
 )
 
-COUNTRIES = {c.iso3: c for c in (ZIMBABWE,)}
+MALAWI = Country(
+    iso3="MWI",
+    iso2="MW",
+    name="Malawi",
+    fao_area="130",
+    latitude=(-17.3, -9.2),
+    longitude=(32.5, 36.1),
+    fewsnet_slug="malawi",
+    season_start_month=11,  # rains start in November in most of Malawi
+    currencies=("MWK", "USD"),
+)
+
+COUNTRIES = {c.iso3: c for c in (ZIMBABWE, MALAWI)}
 
 
 def country(iso3: str) -> Country:
