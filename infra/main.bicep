@@ -48,6 +48,9 @@ param neo4jPassword string = newGuid()
 @description('An existing Container Apps environment to run in (resource id). Empty: create one. A subscription may allow only one environment; then share it, with location set to its region.')
 param existingEnvironmentId string = ''
 
+@description('GitHub repository (owner/name) whose workflows may sign in as the CI identity.')
+param githubRepo string = 'munyaradzi-zhou/maguta'
+
 @description('Questions per day the public demo answers (bounds the model spend).')
 param questionsPerDay int = 300
 
@@ -150,6 +153,56 @@ resource openAiRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.openAiUser)
     principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// The evaluation gate in GitHub Actions signs in as this identity with an OpenID Connect token:
+// no secret is stored in GitHub. It may pull the data images and call the model, nothing else.
+resource ciIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-maguta-ci'
+  location: location
+  tags: tags
+}
+
+// federated credentials on one identity must be created one after another
+resource ciPullRequests 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: ciIdentity
+  name: 'github-pull-requests'
+  properties: {
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${githubRepo}:pull_request'
+    audiences: ['api://AzureADTokenExchange']
+  }
+}
+
+resource ciMain 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: ciIdentity
+  name: 'github-main'
+  dependsOn: [ciPullRequests]
+  properties: {
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${githubRepo}:ref:refs/heads/main'
+    audiences: ['api://AzureADTokenExchange']
+  }
+}
+
+resource ciPullRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, ciIdentity.id, roles.acrPull)
+  scope: registry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.acrPull)
+    principalId: ciIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource ciOpenAiRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(openAi.id, ciIdentity.id, roles.openAiUser)
+  scope: openAi
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.openAiUser)
+    principalId: ciIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -273,3 +326,4 @@ output registryName string = registry.name
 output registryServer string = registry.properties.loginServer
 output url string = deployApp ? 'https://${app!.properties.configuration.ingress.fqdn}' : ''
 output identityClientId string = identity.properties.clientId
+output ciClientId string = ciIdentity.properties.clientId

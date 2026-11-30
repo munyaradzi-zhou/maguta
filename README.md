@@ -256,6 +256,16 @@ Within a run all three use the same Azure OpenAI deployment. `--deployment chat-
 
 `uv run python -I -X utf8 eval/benchmark/hand_check.py . --all` recomputes the gold of every question it has a rule for from the raw snapshots, without Maguta's code.
 
+### Evaluation gate
+
+Every pull request that changes the agent runs the MagutaBench gate ([workflow](.github/workflows/eval-gate.yml)). The full system, with the pull request's code, answers 30 fixed questions: six from each slice, drawn once with a fixed seed and listed in [eval/benchmark/gate_v1.json](eval/benchmark/gate_v1.json). It runs against the graph and report index that the bench pins, which start from the data images in the registry. The check fails when:
+
+- the number answered correctly falls more than 2 below the baseline (the model is not fully deterministic, even at temperature 0);
+- any trap question the baseline handled now fails, since that means stating a figure Maguta does not have;
+- the scoring rules or the bench changed since the baseline was measured.
+
+The baseline is measured, never typed: `maguta bench gate --measure` runs the questions and records the result. The job signs in to Azure with OpenID Connect as an identity that may only pull the data images and call the model, so no secret is stored in GitHub.
+
 ### MCP tools
 
 `maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `forecast_price`, `districts_at_phase`, `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:

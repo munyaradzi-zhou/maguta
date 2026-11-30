@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import tempfile
 from dataclasses import asdict
 from datetime import date
@@ -33,6 +34,12 @@ from maguta.config import get_settings
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotIntegrityError, SnapshotManifest, SnapshotStore
 from maguta.eval import bench as magutabench
+from maguta.eval.gate import Gate, read_gate
+from maguta.eval.gate import choose as choose_gate
+from maguta.eval.gate import compare as compare_gate
+from maguta.eval.gate import measured as measured_gate
+from maguta.eval.gate import rules_version as gate_rules_version
+from maguta.eval.gate import summary as gate_summary
 from maguta.eval.run import answers_path, compare_runs, discover
 from maguta.eval.run import report as bench_report
 from maguta.eval.run import run as run_bench
@@ -572,6 +579,64 @@ def bench_run(  # noqa: PLR0917 - one parameter per command line option
     asked = [q.id for q in questions]
     correct = sum(bool(done[i]["correct"]) for i in asked if i in done)
     typer.echo(f"{system}: {correct}/{len(asked)} correct; answers in {out}")
+
+
+GATE_FILE = Path("eval/benchmark/gate_v1.json")
+
+
+@bench_app.command("gate")
+def bench_gate(  # noqa: PLR0917 - one parameter per command line option
+    gate_file: Annotated[Path, typer.Option("--gate", help="Gate file.")] = GATE_FILE,
+    bench_file: Annotated[Path, typer.Option("--bench", help="Bench file.")] = BENCH_FILE,
+    create: Annotated[
+        bool, typer.Option(help="Choose the questions and write a new gate file (no run).")
+    ] = False,
+    per_slice: Annotated[int, typer.Option(help="With --create: questions per slice.")] = 6,
+    seed: Annotated[int, typer.Option(help="With --create: sampling seed.")] = 2026,
+    measure: Annotated[
+        bool, typer.Option(help="Run the questions and record the result as the baseline.")
+    ] = False,
+    answers: Annotated[
+        Path | None, typer.Option(help="Answers file (default: a new temporary one).")
+    ] = None,
+) -> None:
+    """Run the gate questions with the full system and fail on a regression."""
+    bench = magutabench.read_bench(bench_file)
+    if create:
+        deployment = get_settings().azure_openai_chat_deployment or "default"
+        ids = choose_gate(bench, per_slice, seed)
+        gate_record = Gate(bench.version, gate_rules_version(), deployment, ids)
+        gate_record.write(gate_file)
+        typer.echo(f"wrote {gate_file}: {len(ids)} questions; measure it with --measure")
+        return
+    gate = read_gate(gate_file)
+    by_id = {q.id: q for q in bench.questions}
+    questions = [by_id[i] for i in gate.questions]
+    out = answers or Path(tempfile.mkdtemp()) / "gate.jsonl"
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    with _driver() as driver:
+        if magutabench.graph_snapshots(driver) != bench.snapshots:
+            typer.secho("the graph was not built from the bench's snapshots", fg=typer.colors.RED)
+            raise typer.Exit(code=1)
+        try:
+            chosen = _system("K", driver, gate.deployment)
+        except ModelNotConfiguredError as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+        records = run_bench(bench, chosen, out, questions, progress=typer.echo)
+    if measure:
+        measured_gate(gate, records).write(gate_file)
+        typer.echo(f"baseline {gate.baseline_correct}/{len(questions)} written to {gate_file}")
+        return
+    verdict = compare_gate(gate, bench, records)
+    text = gate_summary(gate, verdict, records)
+    typer.echo(text)
+    if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(step_summary).open("a", encoding="utf-8") as fh:
+            fh.write(text)
+    if not verdict.passed:
+        raise typer.Exit(code=1)
 
 
 @bench_app.command("report")

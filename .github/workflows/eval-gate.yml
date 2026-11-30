@@ -1,0 +1,85 @@
+name: Evaluation gate
+
+# Runs the MagutaBench gate (eval/benchmark/gate_v1.json) with the pull request's code: the
+# full system answers 30 fixed questions against the graph and report index the bench pins,
+# and the job fails on a regression. It signs in to Azure with OpenID Connect as the
+# id-maguta-ci identity (infra/main.bicep), which may only pull the data images and call the
+# model, so no secret is stored in GitHub. Pull requests from forks do not get the token and
+# are skipped.
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "eval/benchmark/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/eval-gate.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  gate:
+    name: MagutaBench gate
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REGISTRY: ${{ vars.MAGUTA_REGISTRY }}
+      DATA_TAG: ${{ vars.MAGUTA_DATA_TAG }}
+      MAGUTA_AZURE_OPENAI_ENDPOINT: ${{ vars.MAGUTA_AZURE_OPENAI_ENDPOINT }}
+      MAGUTA_AZURE_OPENAI_USE_IDENTITY: "true"
+      MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT: embed-large
+      MAGUTA_NEO4J_URI: bolt://localhost:7687
+      MAGUTA_QDRANT_URL: http://localhost:6333
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --python 3.12
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Start the graph and the report index
+        run: |
+          # a throwaway password for the database inside this job
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "MAGUTA_NEO4J_PASSWORD=$password" >> "$GITHUB_ENV"
+          # registry sign in: exchange the Entra token for a registry token (AcrPull only)
+          token="$(az account get-access-token --query accessToken -o tsv)"
+          refresh="$(curl -fsS -X POST "https://$REGISTRY/oauth2/exchange" \
+            -d grant_type=access_token -d "service=$REGISTRY" \
+            --data-urlencode "access_token=$token" | jq -r .refresh_token)"
+          echo "::add-mask::$refresh"
+          echo "$refresh" | docker login "$REGISTRY" \
+            -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          docker run -d --name neo4j -p 7687:7687 -e "NEO4J_AUTH=neo4j/$password" \
+            "$REGISTRY/maguta-neo4j:$DATA_TAG"
+          docker run -d --name qdrant -p 6333:6333 "$REGISTRY/maguta-qdrant:$DATA_TAG"
+          for i in $(seq 1 60); do
+            if curl -fs localhost:6333/collections/fewsnet_reports > /dev/null \
+              && docker exec neo4j cypher-shell -u neo4j -p "$password" "RETURN 1" > /dev/null 2>&1
+            then exit 0; fi
+            sleep 2
+          done
+          docker logs neo4j | tail -20
+          exit 1
+
+      - name: Gate
+        run: uv run maguta bench gate
