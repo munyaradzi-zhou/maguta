@@ -240,12 +240,14 @@ def _period_years(figure: Mapping[str, Any]) -> set[int]:
 
 
 def _row_numbers(figure: Mapping[str, Any]) -> set[float]:
-    """Numbers a figure's own row states besides its value: counts, period dates."""
+    """Numbers a figure's own row states besides its value: counts, period dates, and the
+    numbers in its indicator key (the horizon and level of 'forecast.maize.h2.lo80')."""
     out = {
         float(v)
         for k, v in figure.items()
         if not k.endswith("value") and isinstance(v, int | float) and not isinstance(v, bool)
     }
+    out |= {float(n) for n in re.findall(r"\d+", str(figure.get("indicator", "")))}
     for key in ("period_start", "period_end"):
         d = _date(figure.get(key))
         if d is not None:

@@ -81,7 +81,8 @@ def build_panel(prices: pd.DataFrame, products: Sequence[tuple[str, str]] = PROD
         )
     frame = pd.concat(frames, ignore_index=True)
     frame = frame[frame["price"] > 0]
-    return Panel(frame[["series", "product", "fnid", "market", "national", "month", "price"]])
+    columns = ["series", "product", "fnid", "market", "national", "month", "price"]
+    return Panel(frame[[*columns, "admin1_pcode", "admin2_pcode"]])
 
 
 def _label(t: int) -> str:

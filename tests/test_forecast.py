@@ -13,6 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from maguta import cli
+from maguta.analytics.registry import ANALYSES
 from maguta.forecast import backtest as bt
 from maguta.forecast.backtest import (
     Forecast,
@@ -25,7 +26,7 @@ from maguta.forecast.backtest import (
     origins,
     report,
 )
-from maguta.forecast.card import selected
+from maguta.forecast.card import ALL, MARKETS, model_card, selected
 from maguta.forecast.models import (
     GlobalBoosting,
     Panel,
@@ -34,6 +35,7 @@ from maguta.forecast.models import (
     naive,
     seasonal_naive,
 )
+from maguta.forecast.results import forecast_key, latest_forecasts
 
 START = pd.Timestamp("2020-01-01")
 
@@ -228,8 +230,49 @@ def test_cli_backtest_writes_report_and_forecasts(
     monkeypatch.setattr(cli, "_tables", lambda *_: ({"fewsnet_prices": prices}, ()))
     out = CliRunner().invoke(cli.app, ["forecast", "backtest", "--out", str(tmp_path)])
     assert out.exit_code == 0, out.output
-    assert "Maize Grain (White), 1 month(s) ahead:" in out.output
+    assert "Maize Grain (White), 1 month(s) ahead, national:" in out.output
+    assert "Maize Grain (White), 1 month(s) ahead, markets:" in out.output
     assert "## Model card" in (tmp_path / "forecast_backtest_v1.md").read_text("utf-8")
     lines = (tmp_path / "forecast_backtest_v1.jsonl").read_text("utf-8").splitlines()
     first: dict[str, Any] = json.loads(lines[0])
     assert {"model", "origin", "horizon", "actual", "point", "lo80", "group"} <= set(first)
+
+
+# ---------- forecasts as Results ----------
+def test_latest_forecasts_are_results_with_ordered_bounds() -> None:
+    assert "forecast" in ANALYSES
+    prices = _prices(_frame(months=48)).assign(
+        admin2_pcode=lambda f: f["fnid"].map(lambda x: None if x == "ZW0000M127" else "ZW1601")
+    )
+    results = latest_forecasts(prices, "Maize Grain (White)", "kg", ("snp_1",))
+    key = forecast_key("Maize Grain (White)")
+    assert key == "forecast.maize_grain_white"
+    by = {(r.location, r.indicator): r for r in results}
+    assert {loc for loc, _ in by} == {"ZW", "ZW1601"}  # national average, then a market
+    for loc in ("ZW", "ZW1601"):
+        for h in (1, 2, 3):
+            point = by[(loc, f"{key}.h{h}")]
+            assert point.unit == "USD/kg"
+            assert point.method.startswith("forecast@1:")
+            assert point.method.endswith(("ZW0000M127", "ZW2023M001", "ZW2023M002"))
+            assert point.period.start.month == h  # h months after December 2023
+            if (loc, f"{key}.h{h}.lo80") in by:
+                b = {
+                    tag: by[(loc, f"{key}.h{h}.{tag}")].value
+                    for tag in ("lo95", "lo80", "hi80", "hi95")
+                }
+                assert b["lo95"] <= b["lo80"] <= point.value <= b["hi80"] <= b["hi95"]
+    again = latest_forecasts(prices, "Maize Grain (White)", "kg", ("snp_1",))
+    assert [r.output_id for r in again] == [r.output_id for r in results]
+    assert latest_forecasts(prices.iloc[0:0], "Maize Grain (White)", "kg", ("snp_1",)) == []
+
+
+def test_model_card_has_a_selection_per_kind_of_series() -> None:
+    table = metrics(backtest(Panel(_frame())))
+    text = "\n".join(model_card(table, 20, "Maize Grain (White)"))
+    assert "National averages (all models set):" in text
+    assert "Local markets (no seasonal reference set):" in text
+    assert set(selected(table, ALL)) == {("Maize Grain (White)", h) for h in (1, 2, 3)}
+    assert selected(table, MARKETS) == {} or all(
+        m in ("naive", "lightgbm") for m in selected(table, MARKETS).values()
+    )

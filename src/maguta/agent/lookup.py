@@ -46,6 +46,9 @@ Rules:
   and say it is FEWS NET's assessment, naming the report and its month. A passage
   describes the time of its report: never present an older report as current.
   Prefer computed figures for numbers.
+- forecast_price returns model forecasts, not observations: call them forecasts, name
+  the target month, give the prediction interval (not a confidence interval) with its
+  bounds cited, and never present a forecast as an observed price.
 - Be brief: a few sentences, no headings.
 """
 

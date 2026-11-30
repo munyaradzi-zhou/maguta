@@ -133,6 +133,7 @@ def test_tools_are_the_mcp_servers_tools() -> None:
         "find_place",
         "get_figures",
         "price_alerts",
+        "forecast_price",
         "districts_at_phase",
         "graph_query",
     }

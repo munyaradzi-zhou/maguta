@@ -35,7 +35,7 @@ from maguta.forecast.backtest import CALIBRATION_MONTHS, conformal, metrics
 from maguta.forecast.backtest import backtest as run_backtest
 from maguta.forecast.backtest import build_panel as backtest_panel
 from maguta.forecast.backtest import report as backtest_report
-from maguta.forecast.card import selected
+from maguta.forecast.card import ALL, MARKETS, selected
 from maguta.ingest.faostat import FaostatClient, FaostatError
 from maguta.ingest.fetch import (
     SourceNotFetchableError,
@@ -615,8 +615,10 @@ def forecast_backtest(
     with (out / "forecast_backtest_v1.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
         for f in forecasts:
             fh.write(json.dumps(asdict(f)) + "\n")
-    for (product, h), model in sorted(selected(metrics(forecasts)).items()):
-        typer.echo(f"{product}, {h} month(s) ahead: {model}")
+    table = metrics(forecasts)
+    for kind, group in (("national", ALL), ("markets", MARKETS)):
+        for (product, h), model in sorted(selected(table, group).items()):
+            typer.echo(f"{product}, {h} month(s) ahead, {kind}: {model}")
     typer.echo(f"{len(forecasts)} forecasts; wrote {out / 'forecast_backtest_v1.md'}")
 
 

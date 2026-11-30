@@ -44,7 +44,12 @@ DEFAULT_RUNS: tuple[tuple[str, dict[str, str]], ...] = (
     ("districts", {"scenario": "CS"}),
     ("districts", {"scenario": "ML1"}),
     ("districts", {"scenario": "ML2"}),
+    ("forecast", {"product": "Maize Grain (White)", "unit": "kg"}),
+    ("forecast", {"product": "Maize Meal", "unit": "kg"}),
 )
+
+
+from maguta.forecast.results import METHOD as FORECAST_METHOD  # noqa: E402
 
 
 def category(result: Result) -> str | None:
@@ -59,8 +64,8 @@ def category(result: Result) -> str | None:
 
 
 def market_fnid(result: Result) -> str | None:
-    """ALPS methods end with the FEWS NET market id they were fitted on."""
-    if result.method.startswith(alps.METHOD + ":"):
+    """ALPS and forecast methods end with the FEWS NET market id they were fitted on."""
+    if result.method.startswith((alps.METHOD + ":", FORECAST_METHOD + ":")):
         return result.method.rsplit(":", 1)[-1]
     return None
 

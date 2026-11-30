@@ -56,8 +56,8 @@ def test_registry_runs_and_refuses_unknown(built: tuple[SnapshotStore, Path]) ->
     _, db = built
     results = run_analysis("districts", PARAMS, db)
     assert {r.location for r in results} >= {"ZW"}
-    with pytest.raises(UnknownAnalysisError, match="known: alps, districts, rainfall"):
-        run_analysis("forecast", {}, db)
+    with pytest.raises(UnknownAnalysisError, match="known: alps, districts, forecast, rainfall"):
+        run_analysis("nowcast", {}, db)
 
 
 def test_build_with_pins_ignores_newer_snapshots(

@@ -84,7 +84,9 @@ Calibration on every earlier error of the same model, horizon and kind of series
 
 **Models.** Naive (last price), seasonal naive (same month last year) and one global LightGBM model per horizon on log price ratios (lags 1, 2, 3 and 12, the price 12 months before the target, target month, product, national flag), refitted every month on data observed by then.
 
-**Selection rule.** Per product and horizon, the model with the lowest MAE on the points every model can forecast. It is chosen from this backtest, so its scores flatter it slightly.
+**Selection rule.** Per product, horizon and kind of series, the model with the lowest MAE in this backtest: for national averages on the points every model can forecast, for local markets on their own points (naive against LightGBM; they rarely have a price a year back). It is chosen from this backtest, so its scores flatter it slightly.
+
+National averages (all models set):
 
 | Product | h | Selected | MAE naive | MAE seasonal naive | MAE LightGBM |
 |---|---|---|---|---|---|
@@ -94,6 +96,17 @@ Calibration on every earlier error of the same model, horizon and kind of series
 | Maize Meal | 1 | naive | 0.0284 | 0.0811 | 0.0335 |
 | Maize Meal | 2 | naive | 0.0400 | 0.0818 | 0.0523 |
 | Maize Meal | 3 | naive | 0.0514 | 0.0829 | 0.0678 |
+
+Local markets (no seasonal reference set):
+
+| Product | h | Selected | MAE naive | MAE LightGBM |
+|---|---|---|---|---|
+| Maize Grain (White) | 1 | naive | 0.0455 | 0.0491 |
+| Maize Grain (White) | 2 | naive | 0.0586 | 0.0646 |
+| Maize Grain (White) | 3 | naive | 0.0709 | 0.1217 |
+| Maize Meal | 1 | lightgbm | 0.0258 | 0.0117 |
+| Maize Meal | 2 | naive | 0.0404 | 0.0421 |
+| Maize Meal | 3 | naive | 0.0541 | 0.1126 |
 
 **What the backtest shows.** LightGBM is not reliably better than carrying the last price forward. On local markets without a year of history its MAE relative to naive is 1.08 at h1, 1.10 at h2, 1.72 at h3. Seasonal naive is the weakest model: Zimbabwean maize prices since 2020 follow currency and supply shocks more than the calendar.
 

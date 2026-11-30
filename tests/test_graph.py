@@ -33,6 +33,7 @@ from maguta.knowledge import query
 from maguta.knowledge.graph import (
     _ENDS,
     _KEYS,
+    DEFAULT_RUNS,
     GraphLoadError,
     GraphPayload,
     build_payload,
@@ -115,7 +116,7 @@ def test_payload_is_closed_and_carries_provenance(payload: GraphPayload, tmp_pat
             assert row["from"] in (places if a == "Place" else keys[a]), (rel, row)
             assert row["to"] in (places if b == "Place" else keys[b]), (rel, row)
     assert payload.nodes["Result"]
-    assert len(payload.nodes["Run"]) == 5
+    assert len(payload.nodes["Run"]) == len(DEFAULT_RUNS)  # forecasts included
     for run in payload.nodes["Run"]:
         bundle = json.loads(Path(run["bundle"]).read_text(encoding="utf-8"))
         assert bundle["run"]["analysis"] == run["analysis"]
@@ -261,6 +262,29 @@ def test_price_alerts_say_how_stale_each_reading_is(
         ("Urban Average", (october.year - april.year) * 12 + october.month - april.month),
         ("Rural Average", 0),
     ]
+    forecast = _result(
+        indicator="forecast.maize_grain_white.h1.lo80",
+        method="forecast@1:naive:ZW0000M128",
+        period=Period(start=date(2026, 11, 1), end=date(2026, 11, 30)),
+    )
+    assert market_fnid(forecast) == "ZW0000M128"
+    payload.nodes["Result"].append(
+        {
+            "output_id": forecast.output_id,
+            "indicator": forecast.indicator,
+            "value": 0.3,
+            "period_start": "2026-11-01",
+        }
+    )
+    payload.rels["ABOUT"].append({"from": forecast.output_id, "to": "ZW"})
+    payload.rels["AT_MARKET"].append({"from": forecast.output_id, "to": "ZW0000M128"})
+    load_graph(driver, payload)
+    by_market = Lookups(driver).forecasts("maize grain", "ZW0000M128")  # a market id works
+    assert [(f["indicator"], f["market"]) for f in by_market] == [
+        ("forecast.maize_grain_white.h1.lo80", "Urban Average")
+    ]
+    assert Lookups(driver).forecasts("maize meal") == []
+    assert len(Lookups(driver).forecasts("maize grain", "ZW")) == 1
     reordered = Lookups(driver).price_alerts("white maize grain")  # words in any order
     assert [a["market"] for a in reordered] == ["Urban Average", "Rural Average"]
     assert Lookups(driver).price_alerts("diesel") == []
@@ -293,6 +317,7 @@ def test_mcp_server_lists_and_calls_tools(loaded: Lookups) -> None:
         "find_place",
         "get_figures",
         "price_alerts",
+        "forecast_price",
         "districts_at_phase",
         "graph_query",
     }

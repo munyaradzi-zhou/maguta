@@ -130,6 +130,30 @@ class Lookups:
                 r["months_behind_newest"] = newest - _month(r["period_start"])
         return rows
 
+    def forecasts(
+        self, product: str = "maize_grain", pcode: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Forecast points and interval bounds for a product, optionally one place.
+
+        The product matches by its words in any order, as in ``price_alerts``. ``pcode`` is a
+        place (a province keeps its districts) or a FEWS NET market id. Filtering happens in
+        the query, so the row limit applies to what was asked for.
+        """
+        words = [w for w in re.split(r"[^a-z0-9]+", product.lower()) if w]
+        return self._read(
+            """
+            MATCH (r:Result)-[:ABOUT]->(at:Place) WHERE r.indicator STARTS WITH 'forecast.'
+              AND all(w IN $words WHERE r.indicator CONTAINS w)
+              AND ($pcode IS NULL OR at.pcode = $pcode
+                   OR (at)-[:PART_OF]->(:Province {pcode: $pcode})
+                   OR EXISTS { (r)-[:AT_MARKET]->(:Market {fnid: $pcode}) })
+            """
+            + _FIGURE
+            + " ORDER BY market, period_start, indicator",
+            pcode=pcode,
+            words=words,
+        )
+
     def districts_at_phase(self, min_phase: int = 3, scenario: str = "CS") -> list[dict[str, Any]]:
         """Districts whose highest zone phase is at least ``min_phase`` in a FEWS NET scenario."""
         return self._read(

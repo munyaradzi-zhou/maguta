@@ -198,6 +198,11 @@ FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored
 - **Scoring:** MASE, sMAPE, MAE against a reference, and the empirical coverage of the 80% and 95% intervals. A point counts only where every model compared could forecast it.
 - **Output:** the report, ending in a model card, goes to `eval/reports/forecast_backtest_v1.md`, and every forecast to the matching `.jsonl`. Two runs give identical files.
 
+**Forecasts in answers.** The `forecast` analysis runs the same backtest, picks a model per product, horizon and kind of series (on local markets naive wins at every horizon), and forecasts from the newest observed month.
+- **Results:** each forecast is stored as five Results, the point and the bounds of its 80% and 95% intervals, each with its own `output_id`. They go into the graph with the other runs, attached to their market, and their bundles replay like any other figure.
+- **Tool:** `forecast_price(product, pcode)` returns them for a place, a province or a FEWS NET market id.
+- **Answers:** they must call them forecasts, name the target month and cite every bound, so the claim ledger checks each number.
+
 ### MagutaBench
 
 `maguta bench generate` fills question templates from the knowledge graph and the stored reports and writes [eval/benchmark/magutabench_v1.json](eval/benchmark/magutabench_v1.json). Gold answers are the Results the analytics functions produced, never something an agent said, and the file pins the snapshot ids the graph was built from: a run against a graph built from other snapshots is refused. Version 1 holds 135 questions: lookup 35, computation 25, multi hop 30, trap 30 (out of scope places and topics, districts without data, false premises, stale data, pressure to guess) and report grounded 15. A random fifth is listed for checking by hand. Prompt injection planted in report passages, and computations over raw price series, are left to version 2.
@@ -216,7 +221,7 @@ Within a run all three use the same Azure OpenAI deployment. `--deployment chat-
 
 ### MCP tools
 
-`maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `districts_at_phase`, `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
+`maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `forecast_price`, `districts_at_phase`, `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
 
 ```json
 {
