@@ -108,6 +108,11 @@ Targets:
 
 Ablations isolate the contribution of the verifier, the planner and the graph. Analysts working in food security will rate sample briefs.
 
+**Price forecasts, first backtest** (30 November 2026, [report and model card](eval/reports/forecast_backtest_v1.md)):
+- **MASE:** on the points every model can forecast, carrying the last price forward has a MASE of 0.39 to 0.87 against the series' seasonal changes, and LightGBM 0.42 to 1.03. So the MASE target is met by the simplest model.
+- **Against naive:** LightGBM beats naive only for maize grain at 2 and 3 months, and is worse than naive on local markets.
+- **Interval coverage at the 80% level:** 69% to 94%, so the 75 to 85% target is met for some series and horizons, not all.
+
 ## Repository layout
 
 ```
@@ -184,6 +189,14 @@ The freshness gate gives each source a maximum age (prices and ALPS 3 months, ra
 ### Report search
 
 FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored as snapshots like every other source, then split into passages (whole paragraphs within one section, about 180 words) that keep their report, month, section and the places they name. `maguta index` embeds them with Azure OpenAI `text-embedding-3-large` (1,024 dimensions) and indexes them in Qdrant with a sparse BM25 vector as well; `search_reports` fuses the two rankings with reciprocal rank fusion and can filter by place (a district also matches its province) and month. Passages are cited by `psg_` id, and the verifier refuses any quotation that is not word for word in a passage a tool returned. Report text is FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); Maguta is not endorsed by FEWS NET.
+
+### Price forecasts
+
+`maguta forecast backtest` runs a rolling origin backtest of three models on monthly USD retail prices of white maize grain (24 markets and the two national averages) and maize meal (the two national averages): naive (the last price), seasonal naive (the same month a year before) and one global LightGBM model per horizon on log price ratios, refitted every month on data observed by then. Horizons are 1, 2 and 3 months.
+
+- **Intervals:** split conformal, from each model's own earlier errors. National averages and local markets are calibrated apart, and no interval is issued before 20 errors exist.
+- **Scoring:** MASE, sMAPE, MAE against a reference, and the empirical coverage of the 80% and 95% intervals. A point counts only where every model compared could forecast it.
+- **Output:** the report, ending in a model card, goes to `eval/reports/forecast_backtest_v1.md`, and every forecast to the matching `.jsonl`. Two runs give identical files.
 
 ### MagutaBench
 

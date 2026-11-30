@@ -24,11 +24,11 @@ dependencies = [
   "openai>=1.40",
   "langgraph>=0.2",
   "qdrant-client>=1.10",
+  "lightgbm>=4.5",
 ]
 
 [project.optional-dependencies]
 geo = ["geopandas>=1.0"]
-forecast = ["statsmodels>=0.14", "lightgbm>=4.3", "mapie>=0.8"]
 serve = ["fastapi>=0.111", "uvicorn>=0.30", "jinja2>=3.1", "playwright>=1.45", "langfuse>=2.36"]
 
 [project.scripts]

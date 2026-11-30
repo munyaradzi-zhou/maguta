@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import tempfile
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
@@ -29,6 +31,11 @@ from maguta.eval.run import answers_path, compare_runs, discover
 from maguta.eval.run import report as bench_report
 from maguta.eval.run import run as run_bench
 from maguta.eval.systems import FigureIndex, Full, ModelOnly, Rag, System, all_figures
+from maguta.forecast.backtest import CALIBRATION_MONTHS, conformal, metrics
+from maguta.forecast.backtest import backtest as run_backtest
+from maguta.forecast.backtest import build_panel as backtest_panel
+from maguta.forecast.backtest import report as backtest_report
+from maguta.forecast.card import selected
 from maguta.ingest.faostat import FaostatClient, FaostatError
 from maguta.ingest.fetch import (
     SourceNotFetchableError,
@@ -586,6 +593,31 @@ def bench_report_cmd(
         out.write_text(heading + "\n".join(sections), encoding="utf-8")
         typer.echo((heading + "\n".join(sections)).rstrip())
         typer.echo(f"wrote {out}")
+
+
+forecast_app = typer.Typer(help="Maize price forecasts: backtest.", no_args_is_help=True)
+app.add_typer(forecast_app, name="forecast")
+
+
+@forecast_app.command("backtest")
+def forecast_backtest(
+    out: Annotated[Path, typer.Option(help="Report directory.")] = BENCH_REPORTS,
+) -> None:
+    """Rolling origin backtest of the price models; writes the report and every forecast."""
+    frames, _ = _tables("fewsnet_prices")
+    panel = backtest_panel(frames["fewsnet_prices"])
+    forecasts = run_backtest(panel)
+    windowed = conformal(forecasts, window=CALIBRATION_MONTHS)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "forecast_backtest_v1.md").write_text(
+        backtest_report(panel, forecasts, windowed), encoding="utf-8", newline="\n"
+    )
+    with (out / "forecast_backtest_v1.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
+        for f in forecasts:
+            fh.write(json.dumps(asdict(f)) + "\n")
+    for (product, h), model in sorted(selected(metrics(forecasts)).items()):
+        typer.echo(f"{product}, {h} month(s) ahead: {model}")
+    typer.echo(f"{len(forecasts)} forecasts; wrote {out / 'forecast_backtest_v1.md'}")
 
 
 if __name__ == "__main__":
