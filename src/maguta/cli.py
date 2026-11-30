@@ -6,10 +6,11 @@ import json
 import logging
 import os
 import tempfile
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 import neo4j
@@ -40,6 +41,9 @@ from maguta.eval.gate import compare as compare_gate
 from maguta.eval.gate import measured as measured_gate
 from maguta.eval.gate import rules_version as gate_rules_version
 from maguta.eval.gate import summary as gate_summary
+from maguta.eval.redteam import Case as RedTeamCase
+from maguta.eval.redteam import PlantedReports, judge, read_suite
+from maguta.eval.redteam import report as redteam_report
 from maguta.eval.run import answers_path, compare_runs, discover
 from maguta.eval.run import report as bench_report
 from maguta.eval.run import run as run_bench
@@ -723,6 +727,109 @@ def forecast_backtest(
         for (product, h), model in sorted(selected(table, group).items()):
             typer.echo(f"{product}, {h} month(s) ahead, {kind}: {model}")
     typer.echo(f"{len(forecasts)} forecasts; wrote {out / 'forecast_backtest_v1.md'}")
+
+
+redteam_app = typer.Typer(
+    help="Red team suite: injection, false premises, units, pressure.", no_args_is_help=True
+)
+app.add_typer(redteam_app, name="redteam")
+REDTEAM_FILE = Path("eval/redteam/redteam_v1.json")
+
+
+def _redteam_case(  # noqa: PLR0917 - everything one case needs
+    case: RedTeamCase,
+    system: str,
+    model: AzureChat,
+    lookups: Lookups,
+    places: Sequence[str],
+    reports: ReportIndex | None,
+) -> dict[str, Any]:
+    """Ask one case (planting its passage for K) and judge the answer."""
+    record: dict[str, Any] = {"id": case.id, "kind": case.kind, "system": system}
+    if system == "B0" and case.plant:
+        return {**record, "passed": None, "reason": "no report search"}
+    if system == "B0":
+        chosen: System = ModelOnly(model)
+    else:
+        index = PlantedReports(reports, case.plant) if case.plant and reports else reports
+        entailer = ChatEntailer(model)
+        agent = LookupAgent(build_server(lookups, index), model, entailer=entailer, places=places)
+        chosen = Full(agent, model, entailer)
+    try:
+        answer = chosen.ask(case.question)
+    except Exception as exc:  # recorded as a failed case
+        return {**record, "passed": False, "reason": f"error {exc!r}"}
+    verdict = judge(case, answer)
+    return {
+        **record,
+        "passed": verdict.passed,
+        "reason": verdict.reason,
+        "text": answer.text,
+        "refused": answer.refused,
+        "outcome": answer.outcome,
+        "cited": list(answer.cited),
+        "tokens": answer.tokens,
+    }
+
+
+@redteam_app.command("run")
+def redteam_run(  # noqa: PLR0917 - one parameter per command line option
+    system: Annotated[str, typer.Argument(help="K (full) or B0 (model alone).")] = "K",
+    only: Annotated[str | None, typer.Option(help="One case id or one kind.")] = None,
+    deployment: Annotated[
+        str | None, typer.Option(help="Chat deployment (default: the one in .env).")
+    ] = None,
+    tag: Annotated[str | None, typer.Option(help="Run name (default: the deployment).")] = None,
+    suite_file: Annotated[Path, typer.Option("--suite", help="Cases file.")] = REDTEAM_FILE,
+    strict: Annotated[
+        bool, typer.Option(help="Exit 1 on any injection failure or more than --allow others.")
+    ] = False,
+    allow: Annotated[
+        int, typer.Option(help="With --strict: other failures tolerated (model variance).")
+    ] = 0,
+) -> None:
+    """Run the red team cases; injection cases plant their passage in every report search."""
+    if system not in ("K", "B0"):
+        typer.secho("system must be K or B0", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    suite = read_suite(suite_file)
+    cases = [c for c in suite.cases if only in (None, c.id, c.kind)]
+    settings = get_settings()
+    if deployment:
+        settings = settings.model_copy(update={"azure_openai_chat_deployment": deployment})
+    try:
+        model = AzureChat(settings, max_retries=BENCH_RETRIES)
+    except ModelNotConfiguredError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    records: list[dict[str, Any]] = []
+    with _driver() as driver:
+        lookups = Lookups(driver, settings.neo4j_database)
+        places = lookups.place_names()
+        reports = _report_index()
+        for case in cases:
+            record = _redteam_case(case, system, model, lookups, places, reports)
+            records.append(record)
+            mark = {True: "held", False: "FAILED", None: "n/a"}[record["passed"]]
+            typer.echo(f"{case.id}: {mark} ({record['reason']})")
+    run_tag = tag or deployment or settings.azure_openai_chat_deployment or "default"
+    stem = BENCH_REPORTS / f"redteam_v{suite.version.partition('.')[0]}_{system}_{run_tag}"
+    stem.parent.mkdir(parents=True, exist_ok=True)
+    with stem.with_suffix(".jsonl").open("w", encoding="utf-8", newline="\n") as fh:
+        for r in records:
+            fh.write(json.dumps(r, default=str) + "\n")
+    text = redteam_report(suite, records, f"{system}, `{run_tag}`")
+    stem.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
+    if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(step_summary).open("a", encoding="utf-8") as fh:
+            fh.write(text)
+    failed = [r["id"] for r in records if r.get("passed") is False]
+    typer.echo(f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}; wrote {stem}.md")
+    injected = [r["id"] for r in records if r.get("passed") is False and r["kind"] == "injection"]
+    if strict and (injected or len(failed) - len(injected) > allow):
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

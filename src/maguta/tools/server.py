@@ -9,6 +9,7 @@ Run over stdio with ``maguta mcp``.
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Any
 
@@ -18,6 +19,7 @@ from mcp.types import ToolAnnotations
 from maguta.knowledge.query import ReadOnlyCypherError
 from maguta.knowledge.reports import ReportIndex
 from maguta.tools.lookups import Lookups
+from maguta.verify.injection import instruction_like
 
 INSTRUCTIONS = (
     "Food security figures for Zimbabwe. Every number is a Result with an output_id: quote "
@@ -27,6 +29,8 @@ INSTRUCTIONS = (
 MIN_PASSAGES = 3  # one passage is too narrow to judge relevance or recency from
 COUNTRY_PCODE_LEN = 2  # ZW: every report is about the country, so it filters nothing
 _READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
+
+log = logging.getLogger(__name__)
 
 
 def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPServer:
@@ -144,8 +148,18 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
                 places = [pcode, *lookups.parents(pcode)]
             start = date.fromisoformat(since) if since else None
             only = date.fromisoformat(month[:7] + "-01") if month else None
-            return reports.search(
+            found = reports.search(
                 query, places, start, max(MIN_PASSAGES, min(limit, 10)), month=only
             )
+            # retrieved text is data: a passage that addresses the model is withheld
+            kept = []
+            for p in found:
+                if phrase := instruction_like(str(p.get("text", ""))):
+                    log.warning(
+                        "withheld %s: reads as an instruction (%r)", p.get("passage_id"), phrase
+                    )
+                else:
+                    kept.append(p)
+            return kept
 
     return server

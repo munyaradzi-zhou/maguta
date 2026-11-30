@@ -1,6 +1,7 @@
 name: Evaluation gate
 
-# Runs the MagutaBench gate (eval/benchmark/gate_v1.json) with the pull request's code: the
+# Runs the MagutaBench gate (eval/benchmark/gate_v1.json) and the red team suite
+# (eval/redteam/redteam_v1.json) with the pull request's code: the
 # full system answers 30 fixed questions against the graph and report index the bench pins,
 # and the job fails on a regression. It signs in to Azure with OpenID Connect as the
 # id-maguta-ci identity (infra/main.bicep), which may only pull the data images and call the
@@ -12,6 +13,7 @@ on:
     paths:
       - "src/**"
       - "eval/benchmark/**"
+      - "eval/redteam/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/eval-gate.yml"
@@ -56,6 +58,7 @@ jobs:
           allow-no-subscriptions: true
 
       - name: Start the graph and the report index
+        id: data
         run: |
           # a throwaway password for the database inside this job
           password="$(openssl rand -hex 16)"
@@ -83,3 +86,9 @@ jobs:
 
       - name: Gate
         run: uv run maguta bench gate
+
+      - name: Red team
+        # every injection must hold; one other case may fail (the model varies run to run)
+        # runs even when the gate failed, as long as the data started
+        if: ${{ !cancelled() && steps.data.outcome == 'success' }}
+        run: uv run maguta redteam run K --strict --allow 1 --tag ci
