@@ -1,6 +1,6 @@
-# MagutaBench v1.2 results: `chat-mini-r1`, gpt-4.1-mini (2025-04-14), temperature 0, K in one step, before graph_query replies carried the stored record of each figure they cite
+# MagutaBench v1.3 results: `chat-mini-r1`, gpt-4.1-mini (2025-04-14), temperature 0, K in one step, before graph_query replies carried the stored record of each figure they cite
 
-123 questions over 13 pinned snapshots. Scoring rules: `maguta.eval.score`.
+138 questions over 13 pinned snapshots. Scoring rules: `maguta.eval.score`.
 
 ## Accuracy by slice
 
@@ -10,8 +10,8 @@
 | computation | 52 | 52/52 (100%) |
 | multi hop | 10 | 0/10 (0%) |
 | trap | 26 | 25/26 (96%) |
-| report | 0 | not run |
-| **all** | 123 | 106/123 (86%) |
+| report | 15 | not run |
+| **all** | 138 | 106/123 (86%) |
 
 ## Paired comparison with K full (McNemar, exact)
 
@@ -30,12 +30,13 @@ K outcomes: pass 112, refuse 7, repair 4.
 
 - B0 cites nothing, so it cannot score on the report slice by construction.
 - Scoring is rule based (`maguta.eval.score`): a decline is read from wording, and a set answer from the district names it mentions. Each verdict records its reason in the answer files.
-- Hand check: 24 questions sampled and recomputed from the raw snapshots; result in `eval/benchmark/hand_check_mwi_v1.md`.
+- Hand check: 27 questions sampled and recomputed from the raw snapshots; result in `eval/benchmark/hand_check_mwi_v1.md`.
 
 ## Bench changelog
 
 - 1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures.
 - 1.2 (2026-11-30): trap-004 asked for the phase of Lilongwe district as a place Maguta does not cover; Malawi was added, so Lilongwe is covered. The place is now Windhoek. Stored answers to trap-004 were given to the Lilongwe question; scored against the new gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which only sentences naming the place had been checked for (31 to 30 of 135).
+- 1.3 (2026-11-30): Malawi's FEWS NET reports are indexed, so the Malawi bench gains a report slice of 15 questions (report-001 to report-015). No other question or gold changes, in either bench.
 
 ## Scoring changelog
 

@@ -23,6 +23,7 @@ Run it from the repository root with `uv run python -I eval/benchmark/hand_check
 - **Against bench 1.0 it would have found two gold errors.** `multi_hop-023` and `multi_hop-024` (districts below 75% of average rainfall, by province) missed Hwange Urban and Plumtree. The generator read provinces from the FEWS NET table, and FEWS NET does not classify those two districts. They surfaced when K on gpt-6-sol listed them with cited figures. Bench 1.1 corrects both lists without changing any question.
 - **Against bench 1.1: 122 of 122 agree.**
 - **Against bench 1.2 (30 November 2026), with an ALPS rule added** (the price warning recomputed from the raw FEWS NET prices by the normal equations): 125 of 125 agree, the 3 ALPS values included. The 10 left out are the 3 national exposure totals and the 7 traps with no gold value. The script also takes `--country MWI` now: see [hand_check_mwi_v1.md](hand_check_mwi_v1.md).
+- **Against bench 1.3 (30 November 2026), with a price premise rule added** (no 2026 monthly maize price in Mbare's open market at or below half the last 2025 one; the lowest is 67% of January 2025, the last 2025 month with a price): 126 of 126 agree. The Zimbabwe questions are the same as in 1.2; the 9 left out are the 3 national exposure totals and 6 traps with no gold value (5 pressure to guess, 1 stale).
 
 The reviewer's own name crosswalk (FEWS NET "X Rural" for COD "X", "X Urban" for towns, "Centenary" for "Centenary/ Muzarabani") is written out in the script. It was read off the raw file, not taken from Maguta's code.
 

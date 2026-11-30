@@ -7,6 +7,7 @@ stub, so no service or key is needed; the Azure embedder is tested over a mock t
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import json
 import math
@@ -147,7 +148,7 @@ def test_fetch_tries_each_type_spaces_requests_and_skips_held(tmp_path: Path) ->
 
 def test_fetch_raises_on_server_errors(tmp_path: Path) -> None:
     with respx.mock() as mock, httpx.Client() as client:
-        mock.get(url__regex=r".*").respond(403)
+        mock.get(url__regex=r".*").respond(500)
         with pytest.raises(httpx.HTTPStatusError):
             FewsNetReports(client, delay_s=0).fetch(
                 SnapshotStore(tmp_path), date(2026, 9, 1), date(2026, 9, 1)
@@ -328,6 +329,17 @@ def test_search_reports_for_the_whole_country_is_not_filtered() -> None:
     assert len(reply) >= 3  # passages name districts and provinces, never ZW itself
 
 
+def test_search_reports_description_says_what_query_is() -> None:
+    # A description that opened with country and never named query led gpt-4.1-mini to call
+    # the tool without one (a failed call) on every report question: 0 of 15.
+    index, _ = _index(_corpus())
+    tools = asyncio.run(build_server(StubLookups(), index).list_tools())
+    tool = next(t for t in tools if t.name == "search_reports")
+    assert tool.input_schema["required"] == ["query"]
+    lines = (tool.description or "").split("\n")
+    assert next(line for line in lines[1:] if line.strip()).strip().startswith("query is")
+
+
 def test_server_without_an_index_has_no_search_tool() -> None:
     names = {t.name for t in asyncio.run(build_server(StubLookups()).list_tools())}
     assert "search_reports" not in names
@@ -419,3 +431,48 @@ def test_cli_index_builds_from_stored_reports(
     assert out.exit_code == 0, out.output
     assert "indexed 2 passages from 1 reports" in out.output
     get_settings.cache_clear()
+
+
+# ---------- a second country ----------
+def test_malawi_reports_are_their_own_source_and_skip_withheld_pages(tmp_path: Path) -> None:
+    from maguta.country import MALAWI  # noqa: PLC0415
+
+    ref = ReportRef("food-security-outlook", date(2026, 10, 1), MALAWI)
+    assert ref.url == "https://fews.net/southern-africa/malawi/food-security-outlook/october-2026"
+    store = SnapshotStore(tmp_path)
+    base = "https://fews.net/southern-africa/malawi"
+    with respx.mock(assert_all_called=False) as mock, httpx.Client() as client:
+        mock.get(f"{base}/key-message-update/september-2026").respond(403)
+        mock.get(f"{base}/food-security-outlook-update/september-2026").respond(200, text=PAGE)
+        mock.get(url__regex=r".*").respond(404)
+        fetcher = FewsNetReports(client, delay_s=0, country=MALAWI)
+        new, _ = fetcher.fetch(store, date(2026, 9, 1), date(2026, 9, 1))
+    assert [m.source_id for m in new] == ["fewsnet_reports_mwi"]
+    assert fetcher.forbidden == [f"{base}/key-message-update/september-2026"]
+    assert store.list_manifests(SOURCE_ID) == []  # Zimbabwe's source is untouched
+
+
+def test_search_keeps_one_country_and_older_passages_count_as_zimbabwe() -> None:
+    zimbabwe = _corpus()
+    page = report_html(("Key Messages", ["Maize prices rose in Nsanje district markets."]))
+    malawi = passages(
+        parse_report(
+            page,
+            "https://fews.net/southern-africa/malawi/key-message-update/september-2026",
+            "snp_mw",
+        ),
+        place_matcher({"Nsanje": "MW311"}),
+        "MW",
+    )
+    assert malawi[0].payload()["country"] == "MW"
+    index, _ = _index([*zimbabwe, *malawi])
+    assert {h["country"] for h in index.search("maize prices", limit=10, country="MW")} == {"MW"}
+    assert {h["country"] for h in index.search("maize prices", limit=10, country="ZW")} == {"ZW"}
+    assert {h["country"] for h in index.search("maize prices", limit=10)} == {"ZW", "MW"}
+    # an index built before passages carried a country: its passages are Zimbabwe's
+    legacy = [dataclasses.replace(p) for p in zimbabwe]
+    old, _ = _index(legacy)
+    for point in old._client.scroll(old._collection, limit=100)[0]:
+        old._client.delete_payload(old._collection, ["country"], points=[point.id])
+    assert old.search("maize", limit=10, country="ZW")
+    assert old.search("maize", limit=10, country="MW") == []

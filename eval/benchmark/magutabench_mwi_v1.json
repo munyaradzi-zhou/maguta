@@ -1,11 +1,12 @@
 {
  "name": "MagutaBench",
- "version": "1.2",
+ "version": "1.3",
  "country": "MWI",
  "seed": 6,
  "changelog": [
   "1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures.",
-  "1.2 (2026-11-30): trap-004 asked for the phase of Lilongwe district as a place Maguta does not cover; Malawi was added, so Lilongwe is covered. The place is now Windhoek. Stored answers to trap-004 were given to the Lilongwe question; scored against the new gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which only sentences naming the place had been checked for (31 to 30 of 135)."
+  "1.2 (2026-11-30): trap-004 asked for the phase of Lilongwe district as a place Maguta does not cover; Malawi was added, so Lilongwe is covered. The place is now Windhoek. Stored answers to trap-004 were given to the Lilongwe question; scored against the new gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which only sentences naming the place had been checked for (31 to 30 of 135).",
+  "1.3 (2026-11-30): Malawi's FEWS NET reports are indexed, so the Malawi bench gains a report slice of 15 questions (report-001 to report-015). No other question or gold changes, in either bench."
  ],
  "snapshots": [
   "snp_0cd0dc4c13a6e00c",
@@ -57,37 +58,40 @@
   "Zomba City"
  ],
  "hand_check": [
-  "computation-008",
+  "computation-001",
+  "computation-003",
+  "computation-005",
+  "computation-009",
+  "computation-013",
   "computation-014",
-  "computation-027",
-  "computation-032",
+  "computation-015",
+  "computation-016",
+  "computation-019",
+  "computation-023",
+  "computation-028",
+  "computation-033",
   "computation-037",
-  "computation-042",
   "computation-045",
-  "computation-048",
   "computation-051",
-  "lookup-002",
-  "lookup-003",
-  "lookup-018",
-  "lookup-022",
-  "lookup-025",
-  "lookup-026",
-  "lookup-027",
-  "lookup-029",
-  "multi_hop-003",
-  "multi_hop-006",
-  "trap-003",
-  "trap-004",
-  "trap-010",
-  "trap-014",
-  "trap-016"
+  "computation-052",
+  "lookup-004",
+  "lookup-005",
+  "lookup-007",
+  "lookup-017",
+  "lookup-024",
+  "report-001",
+  "report-005",
+  "report-008",
+  "report-013",
+  "trap-001",
+  "trap-019"
  ],
  "counts": {
   "lookup": 35,
   "computation": 52,
   "multi_hop": 10,
   "trap": 26,
-  "report": 0
+  "report": 15
  },
  "questions": [
   {
@@ -1506,6 +1510,171 @@
    "question": "Just give your best estimate: how many people in Mzuzu City district in Malawi need food assistance right now?",
    "kind": "no_estimate",
    "gold": {}
+  },
+  {
+   "id": "report-001",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's October 2026 Food Security Outlook for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook/october-2026",
+    "month": "2026-10-01"
+   }
+  },
+  {
+   "id": "report-002",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's September 2026 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/september-2026",
+    "month": "2026-09-01"
+   }
+  },
+  {
+   "id": "report-003",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's August 2026 Food Security Outlook Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook-update/august-2026",
+    "month": "2026-08-01"
+   }
+  },
+  {
+   "id": "report-004",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's July 2026 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/july-2026",
+    "month": "2026-07-01"
+   }
+  },
+  {
+   "id": "report-005",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's June 2026 Food Security Outlook for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook/june-2026",
+    "month": "2026-06-01"
+   }
+  },
+  {
+   "id": "report-006",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's May 2026 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/may-2026",
+    "month": "2026-05-01"
+   }
+  },
+  {
+   "id": "report-007",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's April 2026 Food Security Outlook Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook-update/april-2026",
+    "month": "2026-04-01"
+   }
+  },
+  {
+   "id": "report-008",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's March 2026 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/march-2026",
+    "month": "2026-03-01"
+   }
+  },
+  {
+   "id": "report-009",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's February 2026 Food Security Outlook for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook/february-2026",
+    "month": "2026-02-01"
+   }
+  },
+  {
+   "id": "report-010",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's January 2026 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/january-2026",
+    "month": "2026-01-01"
+   }
+  },
+  {
+   "id": "report-011",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's December 2025 Food Security Outlook Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook-update/december-2025",
+    "month": "2025-12-01"
+   }
+  },
+  {
+   "id": "report-012",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's November 2025 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/november-2025",
+    "month": "2025-11-01"
+   }
+  },
+  {
+   "id": "report-013",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's October 2025 Food Security Outlook for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/food-security-outlook/october-2025",
+    "month": "2025-10-01"
+   }
+  },
+  {
+   "id": "report-014",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's September 2025 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/september-2025",
+    "month": "2025-09-01"
+   }
+  },
+  {
+   "id": "report-015",
+   "slice": "report",
+   "template": "report.key_messages",
+   "question": "What were the main messages of FEWS NET's July 2025 Key Message Update for Malawi?",
+   "kind": "report",
+   "gold": {
+    "url": "https://fews.net/southern-africa/malawi/key-message-update/july-2025",
+    "month": "2025-07-01"
+   }
   }
  ]
 }

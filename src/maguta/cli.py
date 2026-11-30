@@ -69,7 +69,7 @@ from maguta.ingest.reports import FewsNetReports
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.knowledge.graph import build_payload, load_graph, merge
-from maguta.knowledge.reports import ReportIndex, build_passages
+from maguta.knowledge.reports import Passage, ReportIndex, build_passages
 from maguta.provenance.answer import write_answer_bundle
 from maguta.provenance.brief import write_brief_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
@@ -143,12 +143,15 @@ def fetch(
             spec = get_source(source_id)
             if spec.access is Access.FEWS_NET_REPORTS:
                 today = date.today()
-                new, empty = FewsNetReports(client).fetch(
-                    store, REPORTS_FROM, date(today.year, today.month, 1)
-                )
+                # fewsnet_reports_<iso3>: the suffix names the country
+                reports_of = country(source_id.rsplit("_", 1)[1])
+                fetcher = FewsNetReports(client, country=reports_of)
+                new, empty = fetcher.fetch(store, REPORTS_FROM, date(today.year, today.month, 1))
                 typer.echo(
                     f"ok    {source_id:<18} {len(new)} new reports ({empty} months without one)"
                 )
+                for url in fetcher.forbidden:
+                    typer.secho(f"      refused by the site (403): {url}", fg=typer.colors.YELLOW)
                 continue
             try:
                 manifest = fetch_one(spec)
@@ -421,14 +424,26 @@ def _report_index() -> ReportIndex | None:
 
 @app.command()
 def index() -> None:
-    """Split the stored FEWS NET reports into passages and rebuild the Qdrant index."""
+    """Split the stored FEWS NET reports into passages and rebuild the Qdrant index.
+
+    Every country with a built warehouse goes into the one index; each passage records
+    its country and is matched to that country's places.
+    """
     settings = get_settings()
     store = SnapshotStore(settings.data_dir / "snapshots")
-    frames, _ = _tables("admin1", "admin2")
-    items, skipped = build_passages(store, frames["admin1"], frames["admin2"])
+    items: list[Passage] = []
+    skipped: list[str] = []
+    for c in (c for c in COUNTRIES.values() if _db(c).exists()):
+        frames, _ = _tables("admin1", "admin2", c=c)
+        found, failed = build_passages(store, frames["admin1"], frames["admin2"], c)
+        typer.echo(
+            f"{c.name:<9} {len(found):>5} passages from {len({p.url for p in found})} reports"
+        )
+        items += found
+        skipped += failed
     if not items:
         typer.secho(
-            "no reports stored: run `maguta fetch fewsnet_reports_zwe`",
+            "no reports stored: run `maguta fetch fewsnet_reports_zwe fewsnet_reports_mwi`",
             fg=typer.colors.RED,
             err=True,
         )
@@ -567,12 +582,10 @@ def bench_generate(
     """Fill the question templates from one country's graph and its stored reports."""
     settings = get_settings()
     c = _country(country_code)
-    reports: list[dict[str, Any]] = []
-    if c == ZIMBABWE:  # only Zimbabwe's FEWS NET reports are indexed so far
-        store = SnapshotStore(settings.data_dir / "snapshots")
-        frames, _ = _tables("admin1", "admin2")
-        items, _ = build_passages(store, frames["admin1"], frames["admin2"])
-        reports = magutabench.recent_reports(items)
+    store = SnapshotStore(settings.data_dir / "snapshots")
+    frames, _ = _tables("admin1", "admin2", c=c)
+    items, _ = build_passages(store, frames["admin1"], frames["admin2"], c)
+    reports = magutabench.recent_reports(items)
     with _driver() as driver:
         bench = magutabench.generate(driver, reports, country=c)
     out = out or BENCH_FILE.with_name(f"{bench.stem}.json")

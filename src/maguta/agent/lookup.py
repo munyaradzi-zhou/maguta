@@ -56,8 +56,8 @@ Rules:
 - National totals are held under the country's P-code (ZW for Zimbabwe, MW for Malawi);
   prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
-- search_reports returns FEWS NET report passages on Zimbabwe (none on Malawi yet), each
-  with a passage_id: cite it in
+- search_reports returns FEWS NET report passages on the question's country (pass
+  country, or a pcode), each with a passage_id: cite it in
   square brackets like an output_id. Quote report wording only exactly, in double quotes,
   and say it is FEWS NET's assessment, naming the report and its month. A passage
   describes the time of its report: never present an older report as current.

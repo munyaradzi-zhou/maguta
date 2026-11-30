@@ -89,9 +89,12 @@ class _Index(ReportIndex):
         places: Any = (),
         since: date | None = None,
         limit: int = 5,
+        *,
         month: date | None = None,
+        country: str | None = None,
     ) -> list[dict[str, Any]]:
         self.calls.append((query, tuple(places), since, limit, month))
+        self.country = country
         return [{"passage_id": f"psg_{i:016x}"} for i in range(limit)]
 
 
