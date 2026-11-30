@@ -3,20 +3,42 @@
 from __future__ import annotations
 
 import ssl
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx2
 import openai
 import truststore
+from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 
 from maguta import observe
 from maguta.agent.lookup import ModelTurn, ToolCallRecord
 from maguta.config import Settings
 
+COGNITIVE_SCOPE = "https://cognitiveservices.azure.com/.default"
+
 
 class ModelNotConfiguredError(RuntimeError):
     """The Azure OpenAI endpoint, key or deployment is missing from the settings."""
+
+
+def credential(settings: Settings) -> str | Callable[[], str] | None:
+    """The API key, or with ``azure_openai_use_identity`` a Microsoft Entra token provider.
+
+    In Azure the token comes from the app's managed identity (``AZURE_CLIENT_ID`` names a
+    user assigned one), so no key is stored anywhere; locally it is the Azure CLI login.
+    """
+    if settings.azure_openai_use_identity:
+        return get_bearer_token_provider(DefaultAzureCredential(), COGNITIVE_SCOPE)
+    key = settings.azure_openai_api_key
+    return key.get_secret_value() if key else None
+
+
+def _missing(what: str) -> ModelNotConfiguredError:
+    return ModelNotConfiguredError(
+        "set MAGUTA_AZURE_OPENAI_ENDPOINT, MAGUTA_AZURE_OPENAI_API_KEY (or "
+        f"MAGUTA_AZURE_OPENAI_USE_IDENTITY=true) and MAGUTA_AZURE_OPENAI_{what}_DEPLOYMENT in .env"
+    )
 
 
 class AzureChat:
@@ -30,14 +52,10 @@ class AzureChat:
         max_retries: int = 2,
     ) -> None:
         endpoint = settings.azure_openai_endpoint
-        key = settings.azure_openai_api_key
+        key = credential(settings)
         deployment = settings.azure_openai_chat_deployment
         if not (endpoint and key and deployment):
-            msg = (
-                "set MAGUTA_AZURE_OPENAI_ENDPOINT, MAGUTA_AZURE_OPENAI_API_KEY and "
-                "MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT in .env"
-            )
-            raise ModelNotConfiguredError(msg)
+            raise _missing("CHAT")
         verify: ssl.SSLContext | bool = (
             truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             if settings.use_system_trust_store
@@ -45,7 +63,7 @@ class AzureChat:
         )
         self._client = openai.OpenAI(
             base_url=endpoint.rstrip("/") + "/openai/v1/",
-            api_key=key.get_secret_value(),
+            api_key=key,
             http_client=openai.DefaultHttpxClient(
                 verify=verify, timeout=settings.http_timeout_s, transport=transport
             ),
@@ -69,7 +87,13 @@ class AzureChat:
                 output=turn.content
                 or [{"tool": c.name, "arguments": c.arguments} for c in turn.tool_calls],
                 usage_details=observe.usage(turn.input_tokens, turn.output_tokens),
-                metadata={"api": self.api, "temperature": self.temperature_note},
+                # the model name (not the deployment's) lets Langfuse price the call
+                model=turn.model or None,
+                metadata={
+                    "api": self.api,
+                    "deployment": self._deployment,
+                    "temperature": self.temperature_note,
+                },
             )
         return turn
 
@@ -104,6 +128,7 @@ class AzureChat:
             tokens=u.total_tokens if u else 0,
             input_tokens=u.prompt_tokens if u else 0,
             output_tokens=u.completion_tokens if u else 0,
+            model=response.model or "",
         )
 
     def _create(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> Any:
@@ -145,6 +170,7 @@ class AzureChat:
             tokens=u.total_tokens if u else 0,
             input_tokens=u.input_tokens if u else 0,
             output_tokens=u.output_tokens if u else 0,
+            model=response.model or "",
         )
 
 
@@ -191,14 +217,10 @@ class AzureEmbedder:
 
     def __init__(self, settings: Settings, transport: httpx2.BaseTransport | None = None) -> None:
         endpoint = settings.azure_openai_endpoint
-        key = settings.azure_openai_api_key
+        key = credential(settings)
         deployment = settings.azure_openai_embedding_deployment
         if not (endpoint and key and deployment):
-            msg = (
-                "set MAGUTA_AZURE_OPENAI_ENDPOINT, MAGUTA_AZURE_OPENAI_API_KEY and "
-                "MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT in .env"
-            )
-            raise ModelNotConfiguredError(msg)
+            raise _missing("EMBEDDING")
         verify: ssl.SSLContext | bool = (
             truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             if settings.use_system_trust_store
@@ -206,7 +228,7 @@ class AzureEmbedder:
         )
         self._client = openai.OpenAI(
             base_url=endpoint.rstrip("/") + "/openai/v1/",
-            api_key=key.get_secret_value(),
+            api_key=key,
             http_client=openai.DefaultHttpxClient(
                 verify=verify, timeout=settings.http_timeout_s, transport=transport
             ),

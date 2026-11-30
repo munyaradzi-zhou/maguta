@@ -26,6 +26,7 @@ dependencies = [
   "qdrant-client>=1.10",
   "lightgbm>=4.5",
   "langfuse>=5.2",
+  "azure-identity>=1.19",
 ]
 
 [project.optional-dependencies]

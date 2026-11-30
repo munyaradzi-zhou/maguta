@@ -15,3 +15,7 @@ CLAUDE.md
 .claude/
 .coverage
 htmlcov/
+
+# data image build contexts (infra/export_data.sh)
+infra/neo4j/*.dump
+infra/qdrant/*.snapshot

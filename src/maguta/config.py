@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # Chat model for the agent: an Azure OpenAI deployment in Azure AI Foundry (v1 API).
     azure_openai_endpoint: str | None = None
     azure_openai_api_key: SecretStr | None = None
+    azure_openai_use_identity: bool = False  # Entra ID (managed identity in Azure) instead of a key
     azure_openai_chat_deployment: str | None = None
     azure_openai_embedding_deployment: str | None = None
     embedding_dimensions: int = 1024  # text-embedding-3 vectors shortened server side
@@ -64,7 +65,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("MAGUTA_LANGFUSE_SECRET_KEY", "LANGFUSE_SECRET_KEY"),
     )
     langfuse_host: str | None = Field(
-        default=None, validation_alias=AliasChoices("MAGUTA_LANGFUSE_HOST", "LANGFUSE_HOST")
+        default=None,
+        validation_alias=AliasChoices("MAGUTA_LANGFUSE_HOST", "LANGFUSE_HOST", "LANGFUSE_BASE_URL"),
     )
 
     # Public web service (`maguta serve`): limits that keep the demo's model spend bounded.
