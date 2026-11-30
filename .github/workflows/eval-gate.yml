@@ -38,6 +38,7 @@ jobs:
       DATA_TAG: ${{ vars.MAGUTA_DATA_TAG }}
       MAGUTA_AZURE_OPENAI_ENDPOINT: ${{ vars.MAGUTA_AZURE_OPENAI_ENDPOINT }}
       MAGUTA_AZURE_OPENAI_USE_IDENTITY: "true"
+      MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT: chat-mini  # the red team; the gate names its own
       MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT: embed-large
       MAGUTA_NEO4J_URI: bolt://localhost:7687
       MAGUTA_QDRANT_URL: http://localhost:6333
