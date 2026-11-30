@@ -86,6 +86,22 @@ class Lookups:
         )
         return [r["pcode"] for r in rows if r["pcode"] != "ZW"]
 
+    def by_indicator(self, indicator: str) -> list[dict[str, Any]]:
+        """Every figure with exactly this indicator key, across places."""
+        return self._read(
+            "MATCH (r:Result {indicator: $indicator})" + _FIGURE + " ORDER BY value, place",
+            indicator=indicator,
+        )
+
+    def districts(self) -> list[dict[str, Any]]:
+        """Every district with its province."""
+        return self._read(
+            """
+            MATCH (d:District)-[:PART_OF]->(p:Province)
+            RETURN d.pcode AS pcode, d.name AS name, p.name AS province ORDER BY name
+            """
+        )
+
     def place_names(self) -> list[str]:
         """Names of every district, market and the country: the places an answer may name."""
         rows = self._read(
