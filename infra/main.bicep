@@ -48,8 +48,8 @@ param neo4jPassword string = newGuid()
 @description('An existing Container Apps environment to run in (resource id). Empty: create one. A subscription may allow only one environment; then share it, with location set to its region.')
 param existingEnvironmentId string = ''
 
-@description('GitHub repository (owner/name) whose workflows may sign in as the CI identity.')
-param githubRepo string = 'munyaradzi-zhou/maguta'
+@description('Subject prefix of the GitHub OIDC tokens allowed to sign in as the CI identity. This repository uses the format with immutable ids, repo:<owner>@<owner id>/<repo>@<repo id>; older ones use repo:<owner>/<repo>.')
+param githubSubject string = 'repo:munyaradzi-zhou@58000286/maguta@1476042317'
 
 @description('Questions per day the public demo answers (bounds the model spend).')
 param questionsPerDay int = 300
@@ -171,7 +171,7 @@ resource ciPullRequests 'Microsoft.ManagedIdentity/userAssignedIdentities/federa
   name: 'github-pull-requests'
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${githubRepo}:pull_request'
+    subject: '${githubSubject}:pull_request'
     audiences: ['api://AzureADTokenExchange']
   }
 }
@@ -182,7 +182,7 @@ resource ciMain 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdent
   dependsOn: [ciPullRequests]
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${githubRepo}:ref:refs/heads/main'
+    subject: '${githubSubject}:ref:refs/heads/main'
     audiences: ['api://AzureADTokenExchange']
   }
 }
