@@ -157,7 +157,8 @@ class Bench:
 
     def write(self, path: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_json(), indent=1) + "\n", encoding="utf-8")
+        text = json.dumps(self.to_json(), indent=1) + "\n"
+        path.write_text(text, encoding="utf-8", newline="\n")
         return path
 
 
