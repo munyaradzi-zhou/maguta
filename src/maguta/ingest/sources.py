@@ -386,6 +386,18 @@ SOURCES: dict[str, SourceSpec] = {
             ),
         ),
         SourceSpec(
+            id="fewsnet_reports_mwi",
+            title="FEWS NET Malawi reports: outlooks, outlook updates, key message updates",
+            access=Access.FEWS_NET_REPORTS,
+            suffix=".html",
+            publisher="FEWS NET",
+            verified_on=date(2026, 11, 30),
+            notes=(
+                "Same address pattern as Zimbabwe's, /southern-africa/malawi/...; one snapshot "
+                "per report. Cite FEWS NET and link."
+            ),
+        ),
+        SourceSpec(
             id="hapi",
             title="HDX Humanitarian API",
             access=Access.CREDENTIAL_REQUIRED,

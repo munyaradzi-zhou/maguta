@@ -72,7 +72,7 @@ flowchart LR
 
 Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark with gold answers computed from a pinned data snapshot. Version 1 has 135 questions: lookups, computations, multi hop questions, traps (missing data, stale data, false premise, out of scope, pressure to guess) and report grounded questions. French and Portuguese questions come in version 2.
 
-Results (bench 1.2, scoring rules 1.3; reports in [eval/reports/](eval/reports/), runs compared in [magutabench_v1_runs.md](eval/reports/magutabench_v1_runs.md)):
+Results (bench 1.3, whose Zimbabwe questions are those of 1.2; scoring rules 1.3; reports in [eval/reports/](eval/reports/), runs compared in [magutabench_v1_runs.md](eval/reports/magutabench_v1_runs.md)):
 
 | System | gpt-4.1-mini | gpt-6-sol |
 |---|---|---|
@@ -181,7 +181,7 @@ uv run maguta mcp            # serve the lookup tools over MCP (stdio)
 uv run maguta ask "Which maize markets have price warnings?" --bundle answer.json
 uv run maguta ask --plan "Which Phase 3 districts had under 50% of average rainfall?"
 docker compose up -d qdrant      # report passage index
-uv run maguta fetch fewsnet_reports_zwe   # FEWS NET Zimbabwe reports, 5 s between requests
+uv run maguta fetch fewsnet_reports_zwe fewsnet_reports_mwi   # FEWS NET reports, 5 s between requests
 uv run maguta index              # passages, embeddings, hybrid index
 
 uv run pytest                # unit tests (network calls are mocked)
@@ -215,7 +215,7 @@ The freshness gate gives each source a maximum age (prices and ALPS 3 months, ra
 
 ### Report search
 
-FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored as snapshots like every other source, then split into passages (whole paragraphs within one section, about 180 words) that keep their report, month, section and the places they name. `maguta index` embeds them with Azure OpenAI `text-embedding-3-large` (1,024 dimensions) and indexes them in Qdrant with a sparse BM25 vector as well; `search_reports` fuses the two rankings with reciprocal rank fusion and can filter by place (a district also matches its province) and month. Passages are cited by `psg_` id, and the verifier refuses any quotation that is not word for word in a passage a tool returned. Report text is FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); Maguta is not endorsed by FEWS NET.
+FEWS NET's Zimbabwe and Malawi outlooks, outlook updates and key message updates are stored as snapshots like every other source (one source per country), then split into passages (whole paragraphs within one section, about 180 words) that keep their report, month, section, country and the places they name. `maguta index` embeds them with Azure OpenAI `text-embedding-3-large` (1,024 dimensions) and indexes them in Qdrant with a sparse BM25 vector as well; `search_reports` fuses the two rankings with reciprocal rank fusion and can filter by place (a district also matches its province), month and country (a place's own country, else the one asked for, else the home country). Passages are cited by `psg_` id, and the verifier refuses any quotation that is not word for word in a passage a tool returned. Report text is FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); Maguta is not endorsed by FEWS NET.
 
 ### Two countries
 
@@ -224,18 +224,20 @@ Maguta covers Zimbabwe and Malawi. Everything specific to a country (its P-code 
 - **Zimbabwe's figures did not move.** Its runs carry no country parameter, so the graph rebuilt with Malawi holds every one of Zimbabwe's 573 figure ids, 7 runs and 13 snapshots unchanged; Malawi adds 596 figures, 6 runs and 10 snapshots (FAOSTAT snapshots are shared).
 - **Malawi's rainy season starts in November**, so its season to date rainfall runs from 1 November; FEWS NET publishes no maize meal series for Malawi, so there is no maize meal forecast.
 - **The home country.** A deployment has one (`MAGUTA_COUNTRY`, Zimbabwe by default). A question that names no country, and no place elsewhere, is about the home country; the list tools (`price_alerts`, `districts_at_phase`, `forecast_price`) keep to it unless asked for the other, and every figure carries its country code. The verifier counts a district's country as a place its figure is about, so "in Malawi, Balaka is in Phase 3" verifies and "in Zimbabwe, Balaka ..." does not.
-- **Reports**: only Zimbabwe's FEWS NET reports are indexed so far.
+- **Reports**: both countries' FEWS NET reports are in the one index (30 November 2026: 85 Zimbabwe reports, 1,165 passages; 84 Malawi reports, 1,054 passages, from July 2019). Each passage records its country, and a search keeps to one; passages indexed before the country field existed count as Zimbabwe's, so an older index still works. FEWS NET refuses two Malawi pages (403: the outlook updates of December 2021 and August 2025); the fetch records them and goes on.
 
-**Malawi benchmark** (30 November 2026; [report](eval/reports/magutabench_mwi_v1_chat-mini.md)). `maguta bench generate --country MWI` fills the same templates from Malawi's figures, naming Malawi in every question that would otherwise default to the home country: 123 questions, no report slice. An independent recomputation from the raw snapshots ([hand_check_mwi_v1.md](eval/benchmark/hand_check_mwi_v1.md)) agrees with 112 of 112 gold answers it covers. Single step K on gpt-4.1-mini:
+**Malawi benchmark** (30 November 2026; [report](eval/reports/magutabench_mwi_v1_chat-mini.md)). `maguta bench generate --country MWI` fills the same templates from Malawi's figures, naming Malawi in every question that would otherwise default to the home country: 138 questions in bench 1.3, 15 of them on Malawi's FEWS NET reports. An independent recomputation from the raw snapshots ([hand_check_mwi_v1.md](eval/benchmark/hand_check_mwi_v1.md)) agrees with 128 of 128 gold answers it covers. Single step K on gpt-4.1-mini:
 
-| Run | All | Lookup | Computation | Multi hop | Trap |
-|---|---|---|---|---|---|
-| First run | 86% | 83% | 100% | 0% | 96% |
-| After the fixes it found | **89%** | 83% | 96% | 40% | 100% |
+| Run | All | Lookup | Computation | Multi hop | Trap | Report |
+|---|---|---|---|---|---|---|
+| First run (bench 1.2) | 86% | 83% | 100% | 0% | 96% | |
+| After the fixes it found (bench 1.2) | **89%** | 83% | 96% | 40% | 100% | |
+| Report slice added (bench 1.3) | **90%** | 83% | 96% | 40% | 100% | 100% |
 
 - **The first run found two verifier gaps that Zimbabwe had hidden.** `graph_query` rows carry only the columns a query returns, so an answer naming the country or the year ("in Malawi, for October 2026") had nothing to check them against and was refused. The tool now attaches the stored record (period, place, country) of every figure its rows cite. Zimbabwe answers rarely name the country, so its benchmark never showed this.
 - **What still fails.** Lookups that take the near term projection (October to January) for the medium term one (February to May), which Zimbabwe answers do too; and multi hop answers that filter the rainfall figure by the phase's period and conclude no district qualifies. A line in the `graph_query` description about rainfall periods was added after this run; it fixes the questions traced by hand, and is not counted in the 89%, which a new set of questions would have to measure.
-- **Zimbabwe is unchanged by any of this**: the evaluation gate passes at 25 of 30 (baseline 24) on the two country graph.
+- **Report questions: 0 of 15, then 15 of 15.** The first report run scored nothing: rewriting the `search_reports` description for two countries had put the country argument first and no longer said what `query` is, and gpt-4.1-mini then called the tool without a query (a failed call) on every report question, Zimbabwe's included. Saying first what `query` is restored it; a test now holds that line in place. The other 123 answers are from the earlier run, so the 90% joins two runs of the same code apart from that description.
+- **Zimbabwe is unchanged by any of this**: the evaluation gate passes at 26 of 30 (baseline 24) on bench 1.3, its 6 report questions included, and the Zimbabwe hand check agrees 126 of 126.
 
 ### Price forecasts
 

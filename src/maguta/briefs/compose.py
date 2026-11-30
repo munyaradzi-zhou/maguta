@@ -42,7 +42,9 @@ class Reports(Protocol):
         places: Iterable[str] = (),
         since: date | None = None,
         limit: int = 5,
+        *,
         month: date | None = None,
+        country: str | None = None,
     ) -> list[dict[str, Any]]: ...
 
 
@@ -395,7 +397,8 @@ class _Composer:
         if self.reports is None:
             return s
         for month in months(date(self.as_of.year - 1, self.as_of.month, 1), self.as_of):
-            found = self.reports.search("key messages", limit=10, month=month)
+            # the brief is about Zimbabwe: Malawi's reports share the index
+            found = self.reports.search("key messages", limit=10, month=month, country="ZW")
             key = [h for h in found if str(h["section"]).lower().startswith("key message")]
             hits = (key or found)[:OUTLOOK_PASSAGES]
             if hits:

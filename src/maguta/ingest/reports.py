@@ -1,7 +1,8 @@
-"""FEWS NET Zimbabwe reports: outlooks, outlook updates and key message updates.
+"""FEWS NET country reports: outlooks, outlook updates and key message updates.
 
-FEWS NET publishes one Zimbabwe report a month at a predictable address,
-``/southern-africa/zimbabwe/<type>/<month>-<year>``. The country page lists only the
+FEWS NET publishes one report a month per country at a predictable address,
+``/southern-africa/<country>/<type>/<month>-<year>`` (zimbabwe, malawi). Each country's
+reports are their own source, ``fewsnet_reports_<iso3>``. The country page lists only the
 latest few, and its archive pages (``?page=``) are disallowed by robots.txt, so reports
 are found by trying each month's candidate addresses in turn. Requests are spaced
 ``delay_s`` apart (5 s, the site's crawl delay for other agents) and reports already
@@ -21,10 +22,20 @@ from datetime import date
 import httpx
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
+from maguta.country import ZIMBABWE, Country
 from maguta.ingest.http import get
 
-SOURCE_ID = "fewsnet_reports_zwe"
-BASE_URL = "https://fews.net/southern-africa/zimbabwe"
+
+def report_source(country: Country) -> str:
+    return country.source("fewsnet_reports")
+
+
+def base_url(country: Country) -> str:
+    return f"https://fews.net/{country.fewsnet_region}/{country.fewsnet_slug}"
+
+
+SOURCE_ID = report_source(ZIMBABWE)
+BASE_URL = base_url(ZIMBABWE)
 # In the order a month is most likely to hold them; a month has at most one report.
 REPORT_TYPES = ("key-message-update", "food-security-outlook-update", "food-security-outlook")
 LICENCE = (
@@ -51,10 +62,12 @@ MONTHS = (
 class ReportRef:
     kind: str
     month: date  # first day of the report month
+    country: Country = ZIMBABWE
 
     @property
     def url(self) -> str:
-        return f"{BASE_URL}/{self.kind}/{MONTHS[self.month.month - 1]}-{self.month.year}"
+        slug = f"{MONTHS[self.month.month - 1]}-{self.month.year}"
+        return f"{base_url(self.country)}/{self.kind}/{slug}"
 
 
 def months(first: date, last: date) -> Iterator[date]:
@@ -71,11 +84,15 @@ class FewsNetReports:
         client: httpx.Client,
         delay_s: float = 5.0,
         sleep: Callable[[float], None] = time.sleep,
+        country: Country = ZIMBABWE,
     ) -> None:
         self._client = client
+        self.country = country
+        self.source_id = report_source(country)
         self._delay_s = delay_s
         self._sleep = sleep
         self._requests = 0
+        self.forbidden: list[str] = []  # report pages the site refused (403), skipped
 
     def _get(self, url: str) -> httpx.Response | None:
         if self._requests:
@@ -86,6 +103,11 @@ class FewsNetReports:
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == httpx.codes.NOT_FOUND:
                 return None
+            if exc.response.status_code == httpx.codes.FORBIDDEN:
+                # one page withheld (Malawi, August 2025 outlook update), not a block: the
+                # next request is served. Recorded and treated as absent.
+                self.forbidden.append(url)
+                return None
             raise
 
     def fetch(
@@ -95,11 +117,11 @@ class FewsNetReports:
 
         Returns the new manifests and how many months had no report.
         """
-        held = {m.url for m in store.list_manifests(SOURCE_ID)}
+        held = {m.url for m in store.list_manifests(self.source_id)}
         new: list[SnapshotManifest] = []
         empty = 0
         for month in months(first, last):
-            refs = [ReportRef(kind, month) for kind in REPORT_TYPES]
+            refs = [ReportRef(kind, month, self.country) for kind in REPORT_TYPES]
             if any(r.url in held for r in refs):
                 continue
             for ref in refs:
@@ -108,7 +130,7 @@ class FewsNetReports:
                     new.append(
                         store.put(
                             response.content,
-                            source_id=SOURCE_ID,
+                            source_id=self.source_id,
                             url=ref.url,
                             suffix=".html",
                             media_type=response.headers.get("content-type"),

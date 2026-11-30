@@ -1,4 +1,4 @@
-# MagutaBench v1.2: runs compared
+# MagutaBench v1.3: runs compared
 
 ## K across runs
 

@@ -29,7 +29,8 @@ from qdrant_client import QdrantClient
 from qdrant_client import models as qm
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
-from maguta.ingest.reports import MONTHS, SOURCE_ID, months
+from maguta.country import ZIMBABWE, Country
+from maguta.ingest.reports import MONTHS, months, report_source
 
 PASSAGE_WORDS = 180
 COLLECTION = "fewsnet_reports"
@@ -192,6 +193,7 @@ class Passage:
     section: str
     places: tuple[str, ...]
     snapshot_id: str
+    country: str = "ZW"  # the country the report is about (P-code), for filtering
 
     def indexed_text(self) -> str:
         """What both retrievers see: report, month and section, so dates and titles count."""
@@ -208,6 +210,7 @@ class Passage:
             "section": self.section,
             "places": list(self.places),
             "snapshot_id": self.snapshot_id,
+            "country": self.country,
         }
 
 
@@ -229,7 +232,11 @@ def _places(text: str, matchers: Sequence[tuple[re.Pattern[str], str]]) -> tuple
     return tuple(sorted(set(found)))
 
 
-def passages(report: Report, matchers: Sequence[tuple[re.Pattern[str], str]]) -> list[Passage]:
+def passages(
+    report: Report,
+    matchers: Sequence[tuple[re.Pattern[str], str]],
+    country: str = "ZW",
+) -> list[Passage]:
     """Split each section into passages of about PASSAGE_WORDS words, whole blocks only."""
     out: list[Passage] = []
     for section in report.sections:
@@ -240,12 +247,12 @@ def passages(report: Report, matchers: Sequence[tuple[re.Pattern[str], str]]) ->
         for block in section.blocks:
             n = len(block.split())
             if chunk and words + n > PASSAGE_WORDS:
-                out.append(_passage(report, section.title, chunk, matchers))
+                out.append(_passage(report, section.title, chunk, matchers, country))
                 chunk, words = [], 0
             chunk.append(block)
             words += n
         if chunk:
-            out.append(_passage(report, section.title, chunk, matchers))
+            out.append(_passage(report, section.title, chunk, matchers, country))
     return [p for p in out if len(p.text.split()) >= MIN_PASSAGE_WORDS]
 
 
@@ -254,6 +261,7 @@ def _passage(
     section: str,
     blocks: list[str],
     matchers: Sequence[tuple[re.Pattern[str], str]],
+    country: str = "ZW",
 ) -> Passage:
     text = "\n".join(blocks)
     digest = hashlib.sha256(f"{report.snapshot_id}\n{section}\n{text}".encode()).hexdigest()
@@ -267,6 +275,7 @@ def _passage(
         section=section,
         places=_places(text, matchers),
         snapshot_id=report.snapshot_id,
+        country=country,
     )
 
 
@@ -322,6 +331,7 @@ class ReportIndex:
         for name, schema in (
             ("places", qm.PayloadSchemaType.KEYWORD),
             ("month", qm.PayloadSchemaType.KEYWORD),
+            ("country", qm.PayloadSchemaType.KEYWORD),
         ):
             self._client.create_payload_index(self._collection, name, schema)
         if not items:
@@ -349,11 +359,15 @@ class ReportIndex:
         places: Iterable[str] = (),
         since: date | None = None,
         limit: int = 5,
+        *,
         month: date | None = None,
+        country: str | None = None,
     ) -> list[dict[str, Any]]:
         """Passages by reciprocal rank fusion of dense and BM25 retrieval.
 
-        ``since`` keeps reports from that month on; ``month`` keeps one month's reports.
+        ``since`` keeps reports from that month on; ``month`` keeps one month's reports;
+        ``country`` (a P-code, ZW or MW) keeps one country's. Passages indexed before
+        reports carried a country are Zimbabwe's.
         """
         must: list[qm.Condition] = []
         wanted = list(places)
@@ -365,6 +379,13 @@ class ReportIndex:
         if month is not None:
             key = month.replace(day=1).isoformat()
             must.append(qm.FieldCondition(key="month", match=qm.MatchValue(value=key)))
+        if country is not None:
+            same: list[qm.Condition] = [
+                qm.FieldCondition(key="country", match=qm.MatchValue(value=country))
+            ]
+            if country == ZIMBABWE.pcode:  # indexed before the field existed
+                same.append(qm.IsEmptyCondition(is_empty=qm.PayloadField(key="country")))
+            must.append(qm.Filter(should=same))
         flt = qm.Filter(must=must) if must else None
         dense = self._embedder.embed([query])[0]
         result = self._client.query_points(
@@ -381,14 +402,18 @@ class ReportIndex:
 
 
 def build_passages(
-    store: SnapshotStore, admin1: pd.DataFrame, admin2: pd.DataFrame
+    store: SnapshotStore,
+    admin1: pd.DataFrame,
+    admin2: pd.DataFrame,
+    country: Country = ZIMBABWE,
 ) -> tuple[list[Passage], list[str]]:
-    """Passages of every stored report (latest snapshot per URL), and URLs that failed to parse."""
+    """Passages of every stored report of ``country`` (latest snapshot per URL), and URLs
+    that failed to parse. ``admin1`` and ``admin2`` are that country's places."""
     names = {str(r["name"]): str(r["pcode"]) for r in admin1.to_dict("records")}
     names |= {str(r["name"]): str(r["pcode"]) for r in admin2.to_dict("records")}
     matchers = place_matcher(names)
     latest: dict[str, SnapshotManifest] = {}
-    for m in store.list_manifests(SOURCE_ID):
+    for m in store.list_manifests(report_source(country)):
         if m.url not in latest or m.retrieved_at > latest[m.url].retrieved_at:
             latest[m.url] = m
     items: list[Passage] = []
@@ -400,5 +425,5 @@ def build_passages(
         except ReportParseError:
             skipped.append(url)
             continue
-        items += passages(report, matchers)
+        items += passages(report, matchers, country.pcode)
     return items, skipped

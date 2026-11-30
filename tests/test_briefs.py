@@ -175,8 +175,11 @@ class FakeReports:
         places: Iterable[str] = (),
         since: date | None = None,
         limit: int = 5,
+        *,
         month: date | None = None,
+        country: str | None = None,
     ) -> list[dict[str, Any]]:
+        assert country == "ZW"  # the brief is about Zimbabwe
         self.months.append(month)
         return PASSAGES if month == date(2026, 10, 1) else []
 

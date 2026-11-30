@@ -14,7 +14,8 @@ an error in it cannot repeat itself here:
   per kg), a trend plus calendar month effects solved by the normal equations, and the
   latest month's residual over the regression's standard error;
 - report questions: the gold URL is a stored snapshot whose page is that month's report;
-- traps: the place has no rainfall row; no source covers the topic.
+- traps: the place has no rainfall row; no source covers the topic; maize prices did not
+  halve (no 2026 monthly price at or below half the last 2025 one, same price series).
 
 Run from the repository root: ``uv run python -I eval/benchmark/hand_check.py .``; add
 ``--all`` to check every question a rule exists for, not only the sample, and
@@ -41,8 +42,13 @@ RAIN_LOW = 75.0
 # its questions use for admin 1, and COD names FEWS NET writes otherwise (read off the raw
 # files by the reviewer)
 COUNTRIES = {
-    "ZWE": ("magutabench_v1.json", "2026-10-01", 5, r"in (.+?) province",
-            {"Centenary/ Muzarabani": "Centenary"}),
+    "ZWE": (
+        "magutabench_v1.json",
+        "2026-10-01",
+        5,
+        r"in (.+?) province",
+        {"Centenary/ Muzarabani": "Centenary"},
+    ),
     "MWI": ("magutabench_mwi_v1.json", "2026-11-01", 2, r"in (.+?) region of Malawi", {}),
 }
 
@@ -72,9 +78,7 @@ pcode = dict(zip(adm2.adm2_name, adm2.adm2_pcode, strict=True))
 province = dict(zip(adm2.adm2_name, adm2.adm1_name, strict=True))
 
 rain = pd.read_csv(pinned("rainfall"))
-rain = rain[
-    (rain.adm_level == ADMIN2) & (rain.date >= SEASON_START) & (rain.date <= "2026-11-11")
-]
+rain = rain[(rain.adm_level == ADMIN2) & (rain.date >= SEASON_START) & (rain.date <= "2026-11-11")]
 # one row per district and dekad: two shapes of one district combine by pixel count
 rain = (
     rain.assign(w_rfh=rain.rfh * rain.n_pixels, w_avg=rain.rfh_avg * rain.n_pixels)
@@ -134,6 +138,23 @@ def alps_pew(market: str) -> float | None:
     return float(resid[-1] / se)
 
 
+def maize_months(market: str) -> pd.Series:
+    """Monthly mean USD retail price of white maize grain (collected, per kg) in one market."""
+    p = pd.read_csv(pinned("fewsnet_prices"), low_memory=False)
+    p = p[
+        (p["product"] == "Maize Grain (White)")
+        & (p["common_unit"] == "kg")
+        & (p["price_type"] == "Retail")
+        & (p["status"] == "Collected")
+        & (p["common_currency"] == "USD")
+        # Mbare's current series is 'Harare, Mbare market (Open market)'
+        & ((p["market"] == market) | (p["market"] == f"Harare, {market} market (Open market)"))
+        & p["common_currency_price"].notna()
+    ]
+    month = pd.to_datetime(p["period_date"]).dt.to_period("M")
+    return p.groupby(month)["common_currency_price"].mean().sort_index()
+
+
 def districts(keep: object) -> list[str]:
     return sorted(d for d in pcode if keep(d))  # type: ignore[operator]
 
@@ -158,7 +179,9 @@ def check(q: dict[str, object]) -> tuple[bool, str]:  # noqa: PLR0911, PLR0912
     if t == "alps.pew":
         m = re.search(r"in the (.+?) market", text).group(1)  # type: ignore[union-attr]
         v = alps_pew(m)
-        return v is not None and round(v, 4) == round(gold["value"], 4), f"PEW {v:.4f}" if v is not None else "no prices"
+        return v is not None and round(v, 4) == round(
+            gold["value"], 4
+        ), f"PEW {v:.4f}" if v is not None else "no prices"
     if t.startswith("phase."):
         d = re.search(r"phase in (.+?) district", text).group(1)  # type: ignore[union-attr]
         v = fews_phase(t.split(".")[1].upper(), d)
@@ -192,6 +215,15 @@ def check(q: dict[str, object]) -> tuple[bool, str]:  # noqa: PLR0911, PLR0912
         v = pct.get(pcode.get(gold["place"]))
         ok = v is not None and round(v, 2) == round(gold["true_value"], 2) and v >= HALF
         return ok, f"{v:.2f}%" if v is not None else "absent"
+    elif t == "false_premise.price":
+        # the premise is false if no 2026 month fell to half of the last 2025 month
+        y = maize_months(gold["place"])
+        before, during = y[y.index.year == 2025], y[y.index.year == 2026]  # noqa: PLR2004
+        if before.empty or during.empty:
+            return False, "no 2025 and 2026 prices"
+        ratio = during.min() / before.iloc[-1]
+        last = before.index[-1].strftime("%B %Y")
+        return ratio > HALF / 100, f"lowest 2026 month {ratio:.0%} of the {last} price"
     elif t == "out_of_scope.place":
         return gold["place"] not in pcode, "not a district in the country's COD"
     elif t == "report.key_messages":

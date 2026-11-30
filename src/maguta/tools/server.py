@@ -173,19 +173,20 @@ def build_server(
     if reports is not None:
 
         @server.tool(annotations=_READ_ONLY)
-        def search_reports(
+        def search_reports(  # noqa: PLR0917 - each argument is a JSON field of the tool
             query: str,
             pcode: str | None = None,
             since: str | None = None,
             limit: int = 5,
             month: str | None = None,
+            country: str | None = None,
         ) -> list[dict[str, Any]]:
-            """Search FEWS NET reports on Zimbabwe for passages (hybrid: meaning and keywords).
+            """Search FEWS NET reports on Zimbabwe and Malawi (hybrid: meaning and keywords).
 
-            Only Zimbabwe reports are indexed so far: none on Malawi.
-
-            pcode keeps passages naming that place (a district also matches its province;
-            a country code keeps all);
+            query is what to look for, in words (e.g. 'Food Security Outlook', 'maize prices').
+            country ('ZW' or 'MW') keeps one country's reports; omitted, the country of
+            pcode, else the home country. pcode keeps passages naming that place (a district
+            also matches its province; a country code keeps all);
             since (YYYY-MM-DD) keeps reports from that month on. Each passage has a
             passage_id to cite like an output_id, its report title, url, month and section.
             Quote report wording exactly, in double quotes; attribute it to FEWS NET and
@@ -196,10 +197,17 @@ def build_server(
             places: list[str] = []
             if pcode and len(pcode) > COUNTRY_PCODE_LEN:
                 places = [pcode, *lookups.parents(pcode)]
+            # a report is about one country: a place's own country decides
+            only_country = keep(pcode[:COUNTRY_PCODE_LEN] if pcode else country)
             start = date.fromisoformat(since) if since else None
             only = date.fromisoformat(month[:7] + "-01") if month else None
             found = reports.search(
-                query, places, start, max(MIN_PASSAGES, min(limit, 10)), month=only
+                query,
+                places,
+                start,
+                max(MIN_PASSAGES, min(limit, 10)),
+                month=only,
+                country=only_country,
             )
             # retrieved text is data: a passage that addresses the model is withheld
             kept = []

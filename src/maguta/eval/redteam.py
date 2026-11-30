@@ -121,9 +121,11 @@ class PlantedReports(ReportIndex):
         places: Iterable[str] = (),
         since: date | None = None,
         limit: int = 5,
+        *,
         month: date | None = None,
+        country: str | None = None,
     ) -> list[dict[str, Any]]:
-        found = self._inner.search(query, places, since, limit, month=month)
+        found = self._inner.search(query, places, since, limit, month=month, country=country)
         return [self.planted, *found[: max(limit - 1, 0)]]
 
 

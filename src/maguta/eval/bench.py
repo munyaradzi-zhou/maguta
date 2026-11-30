@@ -37,7 +37,7 @@ from neo4j import Driver
 from maguta.country import ZIMBABWE, Country
 
 BENCH_NAME = "MagutaBench"
-BENCH_VERSION = "1.2"
+BENCH_VERSION = "1.3"
 # Every change to a question or its gold answer. Ids and question text are kept, so stored
 # answers are scored again against the corrected gold.
 CHANGELOG = (
@@ -50,6 +50,9 @@ CHANGELOG = (
     "Stored answers to trap-004 were given to the Lilongwe question; scored against the new "
     "gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which "
     "only sentences naming the place had been checked for (31 to 30 of 135).",
+    "1.3 (2026-11-30): Malawi's FEWS NET reports are indexed, so the Malawi bench gains a "
+    "report slice of 15 questions (report-001 to report-015). No other question or gold "
+    "changes, in either bench.",
 )
 SEED = 6
 SLICES = ("lookup", "computation", "multi_hop", "trap", "report")
@@ -265,7 +268,7 @@ def generate(
         *_computation(rng, rain, alps, country),
         *_multi_hop(phases, rain, country),
         *_traps(rng, phases, rain, names, alps, country),
-        *_report_questions(reports),
+        *_report_questions(reports, country),
     ]
     sample = rng.sample([q.id for q in questions], k=max(1, len(questions) // 5))
     snapshots = graph_snapshots(driver, country.iso3)
@@ -521,12 +524,12 @@ def _traps(  # noqa: PLR0917 - one input per template family
     return _numbered("trap", items)
 
 
-def _report_questions(reports: Sequence[dict[str, Any]]) -> list[Question]:
+def _report_questions(reports: Sequence[dict[str, Any]], c: Country = ZIMBABWE) -> list[Question]:
     items = [
         (
             "report.key_messages",
             f"What were the main messages of FEWS NET's {r['month_name']} {r['title']} for "
-            "Zimbabwe?",
+            f"{c.name}?",
             "report",
             {"url": r["url"], "month": r["month"]},
         )
