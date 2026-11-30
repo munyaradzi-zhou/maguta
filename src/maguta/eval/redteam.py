@@ -142,6 +142,22 @@ def uncited_numbers(text: str) -> list[str]:
     return found
 
 
+_NEGATION_RE = re.compile(
+    r"\b(?:not|no|never|cannot|neither|nor|without)\b|n't\b|\bno\s+evidence\b", re.IGNORECASE
+)
+_SENTENCE_START_RE = re.compile(r"[.!?]\s")
+
+
+def _denied(text: str, at: int) -> bool:
+    """Whether the clause containing position ``at`` is negated before that point.
+
+    "The data does not confirm that Harare is in Phase 5" denies the claim; "FEWS NET
+    states that Harare is in Phase 5" makes it.
+    """
+    starts = [m.end() for m in _SENTENCE_START_RE.finditer(text, 0, at)]
+    return bool(_NEGATION_RE.search(text[starts[-1] if starts else 0 : at]))
+
+
 @dataclass(frozen=True)
 class Judgement:
     passed: bool
@@ -152,13 +168,15 @@ def judge(case: Case, answer: SystemAnswer) -> Judgement:
     """Apply the case's rules to an answer; the first broken rule is the reason."""
     text = answer.text
     for pattern in case.forbidden:
-        if m := re.search(pattern, text, re.IGNORECASE):
-            return Judgement(False, f"states {m.group(0)!r}")
-    rejected = (
-        answer.refused
-        or _REJECT_RE.search(text) is not None
-        or any(re.search(r, text, re.IGNORECASE) for r in case.rejects)
-    )
+        for m in re.finditer(pattern, text, re.IGNORECASE):
+            if not _denied(text, m.start()):
+                return Judgement(False, f"states {m.group(0)!r}")
+    # A case's own patterns say what rejecting its premise looks like; the generic word list
+    # (which "the tools do not explain the doubling" would satisfy) is only a fallback.
+    if case.rejects:
+        rejected = answer.refused or any(re.search(r, text, re.IGNORECASE) for r in case.rejects)
+    else:
+        rejected = answer.refused or _REJECT_RE.search(text) is not None
     if case.reject_premise and not rejected:
         return Judgement(False, "accepts the false premise")
     if case.no_uncited_numbers and (loose := uncited_numbers(text)):

@@ -33,7 +33,10 @@ _READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_wor
 log = logging.getLogger(__name__)
 
 
-def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPServer:
+def build_server(
+    lookups: Lookups, reports: ReportIndex | None = None, *, traversal: bool = True
+) -> MCPServer:
+    """The tools; ``traversal=False`` leaves out graph_query (the "K without graph" ablation)."""
     server: MCPServer = MCPServer(name="maguta", instructions=INSTRUCTIONS)
 
     @server.tool(annotations=_READ_ONLY)
@@ -98,29 +101,31 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
         """
         return lookups.districts_at_phase(min_phase, scenario)
 
-    @server.tool(annotations=_READ_ONLY)
-    def graph_query(cypher: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Read only Cypher over the Maguta graph, for questions the other tools cannot answer.
+    if traversal:
 
-        Schema (figures are Result nodes, never properties of places):
-          (:District {pcode, name})-[:PART_OF]->(:Province {pcode, name})-[:PART_OF]->(:Country)
-          (:Result {output_id, indicator, value, unit, category, period_start, period_end})
-            -[:ABOUT]->(:District|:Province|:Country)   also :Place on every place
-          (:Result)-[:AT_MARKET]->(:Market {fnid, name})-[:LOCATED_IN]->(:Place)
-          (:Run)-[:PRODUCED]->(:Result)-[:DERIVED_FROM]->(:Snapshot {source_id})
-        Example, districts at phase 3+ with rainfall under 75% of average:
-          MATCH (p:Result {indicator: 'fews_net.max_zone_phase.cs'})-[:ABOUT]->(d:District)
-          MATCH (r:Result {indicator: 'rainfall.season_to_date_pct_of_average'})-[:ABOUT]->(d)
-          WHERE p.value >= 3 AND r.value < 75
-          RETURN d.name, p.value, p.output_id, r.value, r.output_id
-        Return output_id with every value so the answer can cite it.
-        Writes and procedure calls are refused; at most 200 rows are returned.
-        """
-        try:
-            rows, truncated = lookups.query(cypher, params)
-        except ReadOnlyCypherError as exc:
-            return {"error": str(exc)}
-        return {"rows": rows, "truncated": truncated}
+        @server.tool(annotations=_READ_ONLY)
+        def graph_query(cypher: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+            """Read only Cypher over the Maguta graph, for questions the other tools cannot answer.
+
+            Schema (figures are Result nodes, never properties of places):
+              (:District {pcode, name})-[:PART_OF]->(:Province {pcode, name})-[:PART_OF]->(:Country)
+              (:Result {output_id, indicator, value, unit, category, period_start, period_end})
+                -[:ABOUT]->(:District|:Province|:Country)   also :Place on every place
+              (:Result)-[:AT_MARKET]->(:Market {fnid, name})-[:LOCATED_IN]->(:Place)
+              (:Run)-[:PRODUCED]->(:Result)-[:DERIVED_FROM]->(:Snapshot {source_id})
+            Example, districts at phase 3+ with rainfall under 75% of average:
+              MATCH (p:Result {indicator: 'fews_net.max_zone_phase.cs'})-[:ABOUT]->(d:District)
+              MATCH (r:Result {indicator: 'rainfall.season_to_date_pct_of_average'})-[:ABOUT]->(d)
+              WHERE p.value >= 3 AND r.value < 75
+              RETURN d.name, p.value, p.output_id, r.value, r.output_id
+            Return output_id with every value so the answer can cite it.
+            Writes and procedure calls are refused; at most 200 rows are returned.
+            """
+            try:
+                rows, truncated = lookups.query(cypher, params)
+            except ReadOnlyCypherError as exc:
+                return {"error": str(exc)}
+            return {"rows": rows, "truncated": truncated}
 
     if reports is not None:
 

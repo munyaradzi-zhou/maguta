@@ -48,7 +48,7 @@
   "computation-023": true,
   "computation-025": true,
   "multi_hop-016": false,
-  "multi_hop-024": true,
+  "multi_hop-024": false,
   "multi_hop-025": false,
   "multi_hop-027": false,
   "multi_hop-028": false,
@@ -68,7 +68,7 @@
  },
  "tolerance": 2,
  "trap_tolerance": 0,
- "measured_at": "2026-11-30T12:32:28+00:00",
- "tokens": 582227,
+ "measured_at": "2026-11-30T15:38:46+00:00",
+ "tokens": 518268,
  "version": 1
 }

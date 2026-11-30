@@ -286,7 +286,7 @@ def test_model_only_and_figure_rag() -> None:
 def test_full_system_reports_claims_and_outcome() -> None:
     model = ScriptedModel([_text("not json"), BEITBRIDGE, _text(f"Phase 3 [{PHASE_ID}].")])
     agent = LookupAgent(build_server(StubLookups()), model, entailer=ChatEntailer(model))
-    answer = Full(agent, model, ChatEntailer(model)).ask("Beitbridge?")
+    answer = Full(agent, model, ChatEntailer(model), plan=True).ask("Beitbridge?")
     assert answer.cited == (PHASE_ID,)
     assert (answer.outcome, answer.refused, answer.claims) == ("pass", False, 1)
 

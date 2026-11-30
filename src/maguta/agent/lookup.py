@@ -41,6 +41,9 @@ Rules:
   and cite its output_id in square brackets right after it, e.g. "phase 3 [res_0123456789abcdef]".
 - Never calculate new figures: no sums, differences, averages or percentages of your own.
   If the tools do not hold the figure asked for, say so plainly.
+- If the question takes something as given (a price change, a phase, a figure), check it
+  with the tools first. If the data contradict it, say so in the first sentence, with the
+  figures; if the data cannot confirm it, say that, and do not explain it as if it were true.
 - For ALPS price warnings, mention when a market's reading is months behind the newest.
 - National totals are held under place ZW; prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
@@ -219,8 +222,11 @@ class LookupAgent:
         as_of: date | None = None,
         entailer: Entailer | None = None,
         places: Sequence[str] = (),
+        *,
+        verify: bool = True,
     ) -> None:
         self._server = server
+        self.verify = verify  # False: the "K without verifier" ablation, every draft passes
         self.places = tuple(places)
         self._model = model
         self._tools = openai_tools(server)
@@ -228,6 +234,8 @@ class LookupAgent:
         self.entailer = entailer
 
     def ledger(self, text: str, seen: dict[str, dict[str, Any]], question: str) -> Ledger:
+        if not self.verify:
+            return Ledger([text])  # no claims checked: the draft passes as written
         return build_ledger(text, seen, question, self.as_of, self.entailer, places=self.places)
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
