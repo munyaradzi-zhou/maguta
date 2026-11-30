@@ -349,8 +349,12 @@ class ReportIndex:
         places: Iterable[str] = (),
         since: date | None = None,
         limit: int = 5,
+        month: date | None = None,
     ) -> list[dict[str, Any]]:
-        """Passages by reciprocal rank fusion of dense and BM25 retrieval."""
+        """Passages by reciprocal rank fusion of dense and BM25 retrieval.
+
+        ``since`` keeps reports from that month on; ``month`` keeps one month's reports.
+        """
         must: list[qm.Condition] = []
         wanted = list(places)
         if wanted:
@@ -358,6 +362,9 @@ class ReportIndex:
         if since is not None:
             wanted_months = [m.isoformat() for m in months(since, date.today())]
             must.append(qm.FieldCondition(key="month", match=qm.MatchAny(any=wanted_months)))
+        if month is not None:
+            key = month.replace(day=1).isoformat()
+            must.append(qm.FieldCondition(key="month", match=qm.MatchValue(value=key)))
         flt = qm.Filter(must=must) if must else None
         dense = self._embedder.embed([query])[0]
         result = self._client.query_points(

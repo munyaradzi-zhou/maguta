@@ -25,7 +25,7 @@ from maguta.config import get_settings
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotIntegrityError, SnapshotManifest, SnapshotStore
 from maguta.eval import bench as magutabench
-from maguta.eval.run import answers_path, read_answers
+from maguta.eval.run import answers_path, compare_runs, discover
 from maguta.eval.run import report as bench_report
 from maguta.eval.run import run as run_bench
 from maguta.eval.systems import FigureIndex, Full, ModelOnly, Rag, System, all_figures
@@ -435,9 +435,10 @@ def ask(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
     with _driver() as driver:
-        server = build_server(Lookups(driver, get_settings().neo4j_database), _report_index())
+        lookups = Lookups(driver, get_settings().neo4j_database)
+        server = build_server(lookups, _report_index())
         entailer = ChatEntailer(model)
-        agent = LookupAgent(server, model, entailer=entailer)
+        agent = LookupAgent(server, model, entailer=entailer, places=lookups.place_names())
         steps: list[dict[str, Any]] = []
         if plan:
             planned = Planner(agent, model).answer(question)
@@ -467,6 +468,13 @@ app.add_typer(bench_app, name="bench")
 BENCH_FILE = Path("eval/benchmark/magutabench_v1.json")
 BENCH_REPORTS = Path("eval/reports")
 BENCH_RETRIES = 8  # a long run meets the deployment's tokens per minute limit
+# Run tags in the order runs are compared, with what each one was.
+BENCH_RUNS = {
+    "chat-mini-r1": "gpt-4.1-mini (2025-04-14), temperature 0, Maguta before the PR #18 fixes",
+    "chat-mini": "gpt-4.1-mini (2025-04-14), temperature 0",
+    "chat-miniv2": "gpt-6-sol (2026-09-22), its default temperature (it refuses 0), "
+    "reasoning on, through the Responses API",
+}
 
 
 @bench_app.command("generate")
@@ -484,8 +492,10 @@ def bench_generate(out: Annotated[Path, typer.Option(help="Bench file.")] = BENC
     typer.echo(f"wrote {out}; hand check {len(bench.hand_check)} questions")
 
 
-def _system(name: str, driver: neo4j.Driver) -> System:
+def _system(name: str, driver: neo4j.Driver, deployment: str | None = None) -> System:
     settings = get_settings()
+    if deployment:
+        settings = settings.model_copy(update={"azure_openai_chat_deployment": deployment})
     model = AzureChat(settings, max_retries=BENCH_RETRIES)
     if name == "B0":
         return ModelOnly(model)
@@ -496,13 +506,15 @@ def _system(name: str, driver: neo4j.Driver) -> System:
     if name == "B1":
         figures = FigureIndex(all_figures(driver, settings.neo4j_database), AzureEmbedder(settings))
         return Rag(model, figures, reports)
-    server = build_server(Lookups(driver, settings.neo4j_database), reports)
+    lookups = Lookups(driver, settings.neo4j_database)
+    server = build_server(lookups, reports)
     entailer = ChatEntailer(model)
-    return Full(LookupAgent(server, model, entailer=entailer), model, entailer)
+    agent = LookupAgent(server, model, entailer=entailer, places=lookups.place_names())
+    return Full(agent, model, entailer)
 
 
 @bench_app.command("run")
-def bench_run(
+def bench_run(  # noqa: PLR0917 - one parameter per command line option
     system: Annotated[str, typer.Argument(help="K (full), B1 (RAG) or B0 (model alone).")],
     slice_: Annotated[str | None, typer.Option("--slice", help="Only this slice.")] = None,
     limit: Annotated[int | None, typer.Option(help="At most this many questions.")] = None,
@@ -510,6 +522,10 @@ def bench_run(
     allow_drift: Annotated[
         bool, typer.Option(help="Run even if the graph was built from other snapshots.")
     ] = False,
+    deployment: Annotated[
+        str | None, typer.Option(help="Chat deployment (default: the one in .env).")
+    ] = None,
+    tag: Annotated[str | None, typer.Option(help="Run name (default: the deployment).")] = None,
 ) -> None:
     """Ask a system every question (resuming a stopped run) and score its answers."""
     if system not in ("K", "B1", "B0"):
@@ -530,11 +546,12 @@ def bench_run(
             )
             raise typer.Exit(code=1)
         try:
-            chosen = _system(system, driver)
+            chosen = _system(system, driver, deployment)
         except ModelNotConfiguredError as exc:
             typer.secho(str(exc), fg=typer.colors.RED, err=True)
             raise typer.Exit(code=1) from exc
-        out = answers_path(BENCH_REPORTS, bench.version, system)
+        run_tag = tag or deployment or get_settings().azure_openai_chat_deployment or "default"
+        out = answers_path(BENCH_REPORTS, bench.version, system, run_tag)
         done = run_bench(bench, chosen, out, questions, progress=typer.echo)
     asked = [q.id for q in questions]
     correct = sum(bool(done[i]["correct"]) for i in asked if i in done)
@@ -545,21 +562,30 @@ def bench_run(
 def bench_report_cmd(
     bench_file: Annotated[Path, typer.Option("--bench", help="Bench file.")] = BENCH_FILE,
 ) -> None:
-    """Compare the systems that have been run; writes the markdown report."""
+    """Compare systems within each run and each system across runs; writes markdown."""
     bench = magutabench.read_bench(bench_file)
-    results = {
-        s: answers
-        for s in ("K", "B1", "B0")
-        if (answers := read_answers(answers_path(BENCH_REPORTS, bench.version, s)))
-    }
-    if not results:
+    runs = discover(BENCH_REPORTS, bench.version)
+    if not runs:
         typer.secho("no answers yet: run `maguta bench run K`", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
-    text = bench_report(bench, results)
-    out = BENCH_REPORTS / f"magutabench_v{bench.version.split('.')[0]}.md"
-    out.write_text(text, encoding="utf-8")
-    typer.echo(text)
-    typer.echo(f"wrote {out}")
+    major = bench.version.partition(".")[0]
+    order = [t for t in BENCH_RUNS if t in runs] + sorted(t for t in runs if t not in BENCH_RUNS)
+    for t in order:
+        title = f"`{t}`, {BENCH_RUNS.get(t, t)}"
+        out = BENCH_REPORTS / f"magutabench_v{major}_{t}.md"
+        out.write_text(bench_report(bench, runs[t], title), encoding="utf-8")
+        typer.echo(f"wrote {out}")
+    sections = [
+        compare_runs(bench, s, {t: runs[t][s] for t in order if s in runs[t]}, BENCH_RUNS)
+        for s in ("K", "B1", "B0")
+        if sum(s in runs[t] for t in order) > 1
+    ]
+    if sections:
+        out = BENCH_REPORTS / f"magutabench_v{major}_runs.md"
+        heading = f"# MagutaBench v{bench.version}: runs compared\n\n"
+        out.write_text(heading + "\n".join(sections), encoding="utf-8")
+        typer.echo((heading + "\n".join(sections)).rstrip())
+        typer.echo(f"wrote {out}")
 
 
 if __name__ == "__main__":

@@ -52,17 +52,28 @@ class AzureChat:
         )
         self.name = f"azure-openai:{deployment}"
         self._deployment = deployment
-        self._temperature = temperature
+        self._temperature: float | None = temperature
+        self.temperature_note = f"{temperature:g}"
+        self.api = "chat"  # becomes "responses" for deployments that need it
 
     def complete(
         self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]
     ) -> ModelTurn:
-        response = self._client.chat.completions.create(
-            model=self._deployment,
-            messages=list(messages),  # type: ignore[arg-type]
-            tools=list(tools) if tools else openai.omit,  # type: ignore[arg-type]
-            temperature=self._temperature,
-        )
+        if self.api == "responses":
+            return self._respond(messages, tools)
+        try:
+            response = self._create(messages, tools)
+        except openai.BadRequestError as exc:
+            if "/v1/responses" in str(exc):
+                # Reasoning models take function tools only through the Responses API.
+                self.api = "responses"
+                return self._respond(messages, tools)
+            if self._temperature is None or "temperature" not in str(exc):
+                raise
+            # Some models (reasoning models) accept only their default temperature.
+            self._temperature = None
+            self.temperature_note = "default (the deployment refuses a set temperature)"
+            return self.complete(messages, tools)
         message = response.choices[0].message
         calls = tuple(
             ToolCallRecord(c.id, c.function.name, c.function.arguments)
@@ -71,6 +82,79 @@ class AzureChat:
         )
         tokens = response.usage.total_tokens if response.usage else 0
         return ModelTurn(content=message.content, tool_calls=calls, tokens=tokens)
+
+    def _create(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> Any:
+        return self._client.chat.completions.create(
+            model=self._deployment,
+            messages=list(messages),  # type: ignore[arg-type]
+            tools=list(tools) if tools else openai.omit,  # type: ignore[arg-type]
+            temperature=self._temperature if self._temperature is not None else openai.omit,
+        )
+
+    def _respond(
+        self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]
+    ) -> ModelTurn:
+        """The same turn through the Responses API: messages and tool calls map one to one."""
+        converted: Any = [responses_tool(t) for t in tools] if tools else openai.omit
+        try:
+            response = self._client.responses.create(
+                model=self._deployment,
+                input=responses_input(messages),  # type: ignore[arg-type]
+                tools=converted,
+                temperature=self._temperature if self._temperature is not None else openai.omit,
+            )
+        except openai.BadRequestError as exc:
+            if self._temperature is None or "temperature" not in str(exc):
+                raise
+            self._temperature = None
+            self.temperature_note = "default (the deployment refuses a set temperature)"
+            return self._respond(messages, tools)
+        calls, texts = [], []
+        for item in response.output:
+            if item.type == "function_call":
+                calls.append(ToolCallRecord(item.call_id, item.name, item.arguments))
+            elif item.type == "message":
+                texts += [c.text for c in item.content if c.type == "output_text"]
+        tokens = response.usage.total_tokens if response.usage else 0
+        return ModelTurn(content="".join(texts) or None, tool_calls=tuple(calls), tokens=tokens)
+
+
+def responses_tool(tool: dict[str, Any]) -> dict[str, Any]:
+    """A chat completions function tool as a Responses API tool."""
+    fn = tool["function"]
+    return {
+        "type": "function",
+        "name": fn["name"],
+        "description": fn.get("description", ""),
+        "parameters": fn.get("parameters", {}),
+    }
+
+
+def responses_input(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Chat messages as Responses API input items."""
+    items: list[dict[str, Any]] = []
+    for m in messages:
+        if m["role"] == "tool":
+            items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": m["tool_call_id"],
+                    "output": m["content"],
+                }
+            )
+            continue
+        if m.get("content"):
+            items.append({"role": m["role"], "content": m["content"]})
+        for c in m.get("tool_calls") or ():
+            items.append(
+                {
+                    "type": "function_call",
+                    "call_id": c["id"],
+                    "name": c["function"]["name"],
+                    "arguments": c["function"]["arguments"],
+                }
+            )
+    return items
 
 
 class AzureEmbedder:

@@ -381,3 +381,17 @@ def test_a_question_year_is_checked_unless_it_is_denied() -> None:
 def test_computed_figures_lend_no_citation_to_earlier_sentences() -> None:
     text = f"Mbare is 0.62 above trend. Beitbridge received 42.56% [{A}]."
     assert problems(text) == [f"states 0.62 without citing it (it is the value of {M})"]
+
+
+def test_every_place_a_clause_names_needs_its_own_cited_figure() -> None:
+    listed = f"Beitbridge, Matobo and Gwanda had little rain [{A}][{B}]."
+    # Gwanda is a place the data knows, but no figure cited here is about it.
+    found = build_ledger(listed, SEEN, as_of=AS_OF, places=["Gwanda"]).problems()
+    assert found == [f"names gwanda but {A}, {B} is about beitbridge, matobo"]
+    # A place no tool returned a figure for is still read as a place.
+    other = f"Marondera Urban is at 42.56% [{A}]."
+    assert build_ledger(other, SEEN, as_of=AS_OF).ok  # without the gazetteer: unseen
+    assert not build_ledger(other, SEEN, as_of=AS_OF, places=["Marondera Urban"]).ok
+    # A province names the container, not a district of the same name.
+    held = f"In Matobo province, Beitbridge got 42.56% [{A}]."
+    assert build_ledger(held, SEEN, as_of=AS_OF, places=["Matobo"]).ok

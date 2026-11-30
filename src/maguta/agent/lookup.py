@@ -206,15 +206,17 @@ class LookupAgent:
         model: ChatModel,
         as_of: date | None = None,
         entailer: Entailer | None = None,
+        places: Sequence[str] = (),
     ) -> None:
         self._server = server
+        self.places = tuple(places)
         self._model = model
         self._tools = openai_tools(server)
         self.as_of = as_of
         self.entailer = entailer
 
     def ledger(self, text: str, seen: dict[str, dict[str, Any]], question: str) -> Ledger:
-        return build_ledger(text, seen, question, self.as_of, self.entailer)
+        return build_ledger(text, seen, question, self.as_of, self.entailer, places=self.places)
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
         """Answer ``question``; ``context`` holds verified answers it may build on."""

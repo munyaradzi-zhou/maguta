@@ -87,6 +87,9 @@ class StubLookups(Lookups):
             if indicator is None or str(f["indicator"]).startswith(indicator)
         ]
 
+    def place_names(self) -> list[str]:
+        return ["Beitbridge", "Zimbabwe"]
+
     def indicators(self, pcode: str | None = None) -> list[str]:
         return ["fews_net.max_zone_phase.cs"]
 
@@ -337,6 +340,87 @@ def test_azure_sends_tools_and_reads_tool_calls() -> None:
     assert sent["temperature"] == 0.0
     assert turn.tool_calls == (ToolCallRecord("call_1", "find_place", '{"name":"Gwanda"}'),)
     assert turn.tokens == 120
+
+
+def test_reasoning_deployments_fall_back_to_default_temperature_and_responses() -> None:
+    settings = Settings(
+        _env_file=None,
+        azure_openai_endpoint="https://example.openai.azure.com/",
+        azure_openai_api_key="test-key",
+        azure_openai_chat_deployment="chat-miniv2",
+    )
+    requests: list[dict[str, Any]] = []
+    response = {
+        "id": "r",
+        "object": "response",
+        "created_at": 0,
+        "model": "gpt-6-sol",
+        "status": "completed",
+        "output": [
+            {
+                "type": "function_call",
+                "id": "fc_1",
+                "call_id": "call_1",
+                "name": "find_place",
+                "arguments": '{"name":"Gwanda"}',
+                "status": "completed",
+            },
+            {
+                "type": "message",
+                "id": "m_1",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": "Looking.", "annotations": []}],
+            },
+        ],
+        "parallel_tool_calls": True,
+        "tool_choice": "auto",
+        "tools": [],
+        "usage": {
+            "input_tokens": 50,
+            "output_tokens": 10,
+            "total_tokens": 60,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens_details": {"reasoning_tokens": 4},
+        },
+    }
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        requests.append({"path": request.url.path, **body})
+        if "temperature" in body:
+            message = "Unsupported value: 'temperature' does not support 0.0 with this model."
+            return httpx2.Response(400, json={"error": {"message": message}})
+        if request.url.path.endswith("chat/completions") and body.get("tools"):
+            message = "Function tools with reasoning_effort are not supported; use /v1/responses"
+            return httpx2.Response(400, json={"error": {"message": message}})
+        return httpx2.Response(200, json=response)
+
+    model = AzureChat(settings, transport=httpx2.MockTransport(handler))
+    tools = [{"type": "function", "function": {"name": "find_place", "parameters": {}}}]
+    messages: list[dict[str, Any]] = [
+        {"role": "user", "content": "q"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"id": "call_0", "type": "function", "function": {"name": "f", "arguments": "{}"}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_0", "content": "{}"},
+    ]
+    turn = model.complete(messages, tools)
+    assert (model.api, model.temperature_note.startswith("default")) == ("responses", True)
+    assert turn.tool_calls == (ToolCallRecord("call_1", "find_place", '{"name":"Gwanda"}'),)
+    assert (turn.content, turn.tokens) == ("Looking.", 60)
+    sent = requests[-1]
+    assert sent["path"].endswith("/responses")
+    assert sent["tools"][0]["name"] == "find_place"
+    assert [i.get("type", i.get("role")) for i in sent["input"]] == [
+        "user",
+        "function_call",
+        "function_call_output",
+    ]
 
 
 # ---------- CLI ----------

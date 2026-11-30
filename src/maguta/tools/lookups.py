@@ -7,6 +7,7 @@ provenance bundle recording that run, and the source snapshots it was derived fr
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from neo4j import Driver
@@ -85,6 +86,15 @@ class Lookups:
         )
         return [r["pcode"] for r in rows if r["pcode"] != "ZW"]
 
+    def place_names(self) -> list[str]:
+        """Names of every district, market and the country: the places an answer may name."""
+        rows = self._read(
+            """
+            MATCH (n) WHERE n:District OR n:Market OR n:Country RETURN n.name AS name
+            """
+        )
+        return sorted({str(r["name"]) for r in rows if r["name"]})
+
     def indicators(self, pcode: str | None = None) -> list[str]:
         """Indicator keys held for one place, or anywhere when ``pcode`` is None."""
         rows = self._read(
@@ -99,17 +109,21 @@ class Lookups:
     def price_alerts(self, product: str = "maize_grain") -> list[dict[str, Any]]:
         """Latest ALPS reading per market for a product, highest price warning first.
 
-        Each row also says how many months its reading is behind the newest market's, since
-        a market whose series stopped years ago still has a latest reading.
+        The product matches by its words in any order ('white maize grain' finds
+        'alps.maize_grain_white'). Each row also says how many months its reading is behind
+        the newest market's, since a market whose series stopped years ago still has a
+        latest reading.
         """
-        rows = self._read(
-            """
-            MATCH (r:Result) WHERE r.indicator STARTS WITH 'alps.' AND r.indicator CONTAINS $product
-            """
-            + _FIGURE
-            + " ORDER BY value DESC",
-            product=product,
-        )
+        words = [w for w in re.split(r"[^a-z0-9]+", product.lower()) if w]
+        rows = [
+            r
+            for r in self._read(
+                "MATCH (r:Result) WHERE r.indicator STARTS WITH 'alps.'"
+                + _FIGURE
+                + " ORDER BY value DESC"
+            )
+            if all(w in str(r["indicator"]) for w in words)
+        ]
         if rows:
             newest = max(_month(r["period_start"]) for r in rows)
             for r in rows:

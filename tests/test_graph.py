@@ -261,6 +261,10 @@ def test_price_alerts_say_how_stale_each_reading_is(
         ("Urban Average", (october.year - april.year) * 12 + october.month - april.month),
         ("Rural Average", 0),
     ]
+    reordered = Lookups(driver).price_alerts("white maize grain")  # words in any order
+    assert [a["market"] for a in reordered] == ["Urban Average", "Rural Average"]
+    assert Lookups(driver).price_alerts("diesel") == []
+    assert {"Rural Average", "Urban Average"} <= set(Lookups(driver).place_names())
 
 
 @needs_neo4j
