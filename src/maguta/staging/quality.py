@@ -18,6 +18,14 @@ from maguta.country import ZIMBABWE, Country
 IPC_PHASE_SUM_TOLERANCE = 0.05
 
 
+# FAOSTAT dataset code -> the source it is fetched as (warehouse.FAOSTAT_SOURCES reversed)
+FAOSTAT_SOURCE_BY_CODE = {
+    "CP": "faostat_cpi",
+    "FS": "faostat_food_security",
+    "QCL": "faostat_production",
+}
+
+
 class Severity(StrEnum):
     INFO = "info"
     WARNING = "warning"
@@ -225,7 +233,7 @@ def faostat_rounding_issues(faostat: pd.DataFrame) -> list[QualityIssue]:
         ):
             issues.append(
                 QualityIssue(
-                    source_id=f"faostat_{'cpi' if dataset == 'CP' else dataset.lower()}",
+                    source_id=FAOSTAT_SOURCE_BY_CODE.get(dataset, f"faostat_{dataset.lower()}"),
                     check_id="precision.rounded_series",
                     severity=Severity.WARNING,
                     affected_rows=len(recent),
@@ -267,4 +275,78 @@ def population_cross_source_issue(
                 "COD-PS and states it."
             ),
         )
+    ]
+
+
+def wfp_foreign_rows_issue(prices: pd.DataFrame, country: Country = ZIMBABWE) -> list[QualityIssue]:
+    """WFP rows dropped because their currency is not the country's (another country's market)."""
+    foreign: dict[str, int] = prices.attrs.get("foreign", {})
+    if not foreign:
+        return []
+    markets = ", ".join(f"{m} ({n})" for m, n in sorted(foreign.items()))
+    return [
+        QualityIssue(
+            source_id=country.source("wfp_prices"),
+            check_id="wfp.foreign_rows",
+            severity=Severity.WARNING,
+            affected_rows=sum(foreign.values()),
+            detail=f"Dropped rows priced in a currency {country.name} does not use: {markets}.",
+        )
+    ]
+
+
+def rainfall_merged_issue(
+    rainfall: pd.DataFrame, country: Country = ZIMBABWE
+) -> list[QualityIssue]:
+    """P-codes whose rainfall came as several geometries, merged weighted by pixel count."""
+    merged: list[str] = rainfall.attrs.get("merged_pcodes", [])
+    if not merged:
+        return []
+    return [
+        QualityIssue(
+            source_id=country.source("rainfall"),
+            check_id="rainfall.merged_geometries",
+            severity=Severity.INFO,
+            affected_rows=len(merged),
+            detail="Several geometries under one P-code, merged weighted by pixel count: "
+            + ", ".join(merged)
+            + ".",
+        )
+    ]
+
+
+def fewsnet_coordinate_issue(
+    prices: pd.DataFrame, country: Country = ZIMBABWE
+) -> list[QualityIssue]:
+    """FEWS NET markets published with coordinates outside the country (set to missing)."""
+    bad: list[str] = prices.attrs.get("bad_coordinates", [])
+    if not bad:
+        return []
+    return [
+        QualityIssue(
+            source_id=country.source("fewsnet_prices"),
+            check_id="fewsnet.bad_coordinates",
+            severity=Severity.WARNING,
+            affected_rows=len(bad),
+            detail="Coordinates outside "
+            + country.name
+            + " set to missing: "
+            + ", ".join(bad)
+            + ".",
+        )
+    ]
+
+
+def faostat_censored_issue(faostat: pd.DataFrame) -> list[QualityIssue]:
+    """Values published as "<0.1" (below FAO's reporting threshold), kept as missing."""
+    counts = faostat.loc[faostat["censored"]].groupby("dataset").size()
+    return [
+        QualityIssue(
+            source_id=FAOSTAT_SOURCE_BY_CODE.get(str(dataset), f"faostat_{str(dataset).lower()}"),
+            check_id="faostat.censored",
+            severity=Severity.INFO,
+            affected_rows=int(n),
+            detail="Values published as below a threshold (e.g. <0.1) are stored as missing.",
+        )
+        for dataset, n in counts.items()
     ]

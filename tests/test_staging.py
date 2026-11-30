@@ -138,10 +138,13 @@ def test_prices_standardise_units_and_keep_currency(tmp_path: Path, gazetteer: G
     assert pd.isna(meal["usd_per_std_unit"])
 
 
-def test_prices_reject_unknown_currency(tmp_path: Path, gazetteer: Gazetteer) -> None:
+def test_prices_in_a_foreign_currency_are_dropped_and_counted(
+    tmp_path: Path, gazetteer: Gazetteer
+) -> None:
     bad = PRICES_CSV.replace(",ZWL,", ",EUR,")
-    with pytest.raises(pandera.errors.SchemaError):
-        parse_wfp_prices(write_text(tmp_path / "p.csv", bad), gazetteer)
+    staged = parse_wfp_prices(write_text(tmp_path / "p.csv", bad), gazetteer)
+    assert "EUR" not in set(staged["currency"])
+    assert staged.attrs["foreign"] == {"Mbare": 1}
 
 
 def test_prices_reject_duplicate_observation(tmp_path: Path, gazetteer: Gazetteer) -> None:

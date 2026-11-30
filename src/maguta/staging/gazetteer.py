@@ -17,6 +17,8 @@ ALIASES: Mapping[str, str] = {
     # COD-AB v01 merges Centenary and Muzarabani: Muzarabani district was formerly Centenary.
     "centenary": "centenarymuzarabani",
     "muzarabani": "centenarymuzarabani",
+    # Malawi: IPC spells the district Chikhwawa, COD-AB Chikwawa (MW305).
+    "chikhwawa": "chikwawa",
 }
 
 # FEWS NET district names -> COD-AB district names, scoped by province (raw names, as
@@ -47,6 +49,14 @@ FEWS_NET_ADMIN2: Mapping[tuple[str, str], str] = {
 }
 
 _NON_ALNUM = re.compile(r"[^0-9a-z]")
+# "Central Region" or "Midlands Province" name the admin 1 unit "Central" or "Midlands".
+_ADMIN1_SUFFIX = re.compile(r"(?:region|province)$")
+# Values sources write where the unit is unknown (WFP markets); they mean missing.
+PLACEHOLDERS = frozenset({"administrativeunitnotavailable", "notavailable", "unknown"})
+
+
+def _placeholder(name: object) -> bool:
+    return isinstance(name, str) and normalise(name) in PLACEHOLDERS
 
 
 class UnresolvedNameError(LookupError):
@@ -91,18 +101,40 @@ class Gazetteer:
                 admin2["name"], admin2["pcode"], admin2["admin1_pcode"], strict=True
             )
         }
+        self._admin2_by_name: dict[str, list[tuple[str, str]]] = {}
+        for name, pcode, parent in zip(
+            admin2["name"], admin2["pcode"], admin2["admin1_pcode"], strict=True
+        ):
+            self._admin2_by_name.setdefault(_key(str(name)), []).append((str(parent), str(pcode)))
 
     def admin1(self, name: str) -> str:
-        """P-code of a province."""
-        try:
-            return self._admin1[_key(name)]
-        except KeyError:
-            msg = f"unknown admin 1 name {name!r}"
-            raise UnresolvedNameError(msg) from None
+        """P-code of a province (or region: "Central Region" finds "Central")."""
+        key = _key(name)
+        for candidate in (key, _ADMIN1_SUFFIX.sub("", key)):
+            if candidate in self._admin1:
+                return self._admin1[candidate]
+        msg = f"unknown admin 1 name {name!r}"
+        raise UnresolvedNameError(msg)
+
+    def admin2_only(self, admin2_name: str) -> tuple[str, str]:
+        """(admin 1, admin 2) P-codes of a district named without its province.
+
+        For sources that give the district alone (Malawi's IPC areas); a name that two
+        provinces share cannot be resolved this way and raises.
+        """
+        found = self._admin2_by_name.get(_key(admin2_name), [])
+        if len(found) != 1:
+            why = "unknown" if not found else "ambiguous"
+            msg = f"{why} admin 2 name {admin2_name!r} without a province"
+            raise UnresolvedNameError(msg)
+        return found[0]
 
     def admin2(self, admin1_name: str, admin2_name: str) -> str:
         """P-code of a district, disambiguated by its province."""
-        key = (_key(admin1_name), _key(admin2_name))
+        province = _key(admin1_name)
+        if province not in self._admin1:  # "Southern Region" → "southern"
+            province = _ADMIN1_SUFFIX.sub("", province)
+        key = (province, _key(admin2_name))
         key = (key[0], self._admin2_aliases.get(key, key[1]))
         try:
             return self._admin2[key]
@@ -117,15 +149,19 @@ class Gazetteer:
         unresolved: set[str] = set()
         p1: list[str | None] = []
         p2: list[str | None] = []
-        for a1, a2 in zip(admin1_names, admin2_names, strict=True):
+        for raw1, raw2 in zip(admin1_names, admin2_names, strict=True):
+            a1 = None if _placeholder(raw1) else raw1
+            a2 = None if _placeholder(raw2) else raw2
             code1 = code2 = None
-            if isinstance(a1, str):
-                try:
+            try:
+                if isinstance(a1, str):
                     code1 = self.admin1(a1)
                     if isinstance(a2, str):
                         code2 = self.admin2(a1, a2)
-                except UnresolvedNameError as exc:
-                    unresolved.add(str(exc))
+                elif isinstance(a2, str):
+                    code1, code2 = self.admin2_only(a2)
+            except UnresolvedNameError as exc:
+                unresolved.add(str(exc))
             p1.append(code1)
             p2.append(code2)
         if unresolved:

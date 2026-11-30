@@ -34,14 +34,18 @@ from maguta.staging.parsers import (
 )
 from maguta.staging.quality import (
     QualityIssue,
+    faostat_censored_issue,
     faostat_rounding_issues,
+    fewsnet_coordinate_issue,
     fewsnet_price_usd_issues,
     fewsnet_scope_issues,
     ipc_phase_issues,
     missing_admin_issues,
     population_cross_source_issue,
     population_year_issue,
+    rainfall_merged_issue,
     staleness_issue,
+    wfp_foreign_rows_issue,
     worldbank_lag_issues,
 )
 
@@ -110,16 +114,18 @@ def build_warehouse(
         return store.path(snapshot_id)
 
     src = country.source
-    admin1, admin2 = parse_cod_admin(snapshot_path(src("cod_ab")))
+    admin1, admin2 = parse_cod_admin(snapshot_path(src("cod_ab")), country)
     gazetteer = Gazetteer(admin1, admin2)
     markets = parse_wfp_markets(snapshot_path(src("wfp_markets")), gazetteer)
-    prices = parse_wfp_prices(snapshot_path(src("wfp_prices")), gazetteer)
+    prices = parse_wfp_prices(snapshot_path(src("wfp_prices")), gazetteer, country)
     rainfall = parse_rainfall(snapshot_path(src("rainfall")))
     ipc = parse_ipc(snapshot_path(src("ipc")), gazetteer)
     aliases = FEWS_NET_ADMIN2_BY_COUNTRY.get(country.iso3, {})
     fews_gazetteer = Gazetteer(admin1, admin2, admin2_aliases=aliases)
     fewsnet_ipc = parse_fewsnet_ipc(snapshot_path(src("fewsnet_ipc")), fews_gazetteer, country)
-    fewsnet_prices = parse_fewsnet_prices(snapshot_path(src("fewsnet_prices")), fews_gazetteer)
+    fewsnet_prices = parse_fewsnet_prices(
+        snapshot_path(src("fewsnet_prices")), fews_gazetteer, country
+    )
     population = parse_cod_population(snapshot_path(src("cod_ps")), admin2)
     fewsnet_population = parse_fewsnet_population(snapshot_path(src("fewsnet_population")), country)
     worldbank = parse_worldbank(snapshot_path(src("worldbank")))
@@ -149,6 +155,9 @@ def build_warehouse(
     now = today()
     report.issues = [
         *ipc_phase_issues(ipc, country),
+        *wfp_foreign_rows_issue(prices, country),
+        *rainfall_merged_issue(rainfall, country),
+        *fewsnet_coordinate_issue(fewsnet_prices, country),
         *missing_admin_issues(prices, src("wfp_prices")),
         *missing_admin_issues(markets, src("wfp_markets")),
         *fewsnet_scope_issues(fewsnet_ipc, country),
@@ -183,6 +192,7 @@ def build_warehouse(
         *population_cross_source_issue(population, worldbank, country),
         *worldbank_lag_issues(worldbank, now, country),
         *faostat_rounding_issues(faostat),
+        *faostat_censored_issue(faostat),
     ]
 
     db_path.parent.mkdir(parents=True, exist_ok=True)

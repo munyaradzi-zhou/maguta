@@ -98,6 +98,8 @@ FEWS_NET_PRICE_FIELDS = ",".join(
     ]
 )
 
+_VERIFIED_MALAWI = date(2026, 11, 30)  # fetched and staged on this day
+
 SOURCES: dict[str, SourceSpec] = {
     s.id: s
     for s in (
@@ -229,6 +231,114 @@ SOURCES: dict[str, SourceSpec] = {
                 "2019, food insecurity and stunting 2024, most others 2025. Population "
                 "2023 is 16.34 million against 17.41 million in COD-PS."
             ),
+        ),
+        # ---------- Malawi (second country; same kinds as Zimbabwe) ----------
+        SourceSpec(
+            id="wfp_prices_mwi",
+            title="WFP market food prices, Malawi",
+            access=Access.HDX,
+            hdx_dataset="wfp-food-prices-for-malawi",
+            hdx_resource="Malawi - Food Prices",
+            publisher="WFP",
+            verified_on=_VERIFIED_MALAWI,
+            notes="CC BY-IGO; monthly; market level retail prices.",
+        ),
+        SourceSpec(
+            id="wfp_markets_mwi",
+            title="WFP markets, Malawi",
+            access=Access.HDX,
+            hdx_dataset="wfp-food-prices-for-malawi",
+            hdx_resource="Malawi - Markets",
+            publisher="WFP",
+            verified_on=_VERIFIED_MALAWI,
+            notes="Market locations and admin units.",
+        ),
+        SourceSpec(
+            id="rainfall_mwi",
+            title="CHIRPS subnational rainfall, Malawi (full history)",
+            access=Access.HDX,
+            hdx_dataset="mwi-rainfall-subnational",
+            hdx_resource="mwi-rainfall-subnat-full.csv",
+            publisher="WFP (CHIRPS based)",
+            verified_on=_VERIFIED_MALAWI,
+            notes="CC BY; dekadal, district level.",
+        ),
+        SourceSpec(
+            id="cod_ab_mwi",
+            title="OCHA administrative boundaries and P-codes, Malawi",
+            access=Access.HDX,
+            hdx_dataset="cod-ab-mwi",
+            hdx_resource="mwi_admin_boundaries.xlsx",
+            suffix=".xlsx",
+            publisher="OCHA",
+            verified_on=_VERIFIED_MALAWI,
+            notes="CC BY-IGO; P-code tables for admin 0 to 2 (updated 2026-01-26).",
+        ),
+        SourceSpec(
+            id="ipc_mwi",
+            title="IPC acute food insecurity, Malawi",
+            access=Access.HDX,
+            hdx_dataset="malawi-acute-food-insecurity-country-data",
+            hdx_resource="ipc_mwi_area_long.csv",
+            publisher="IPC",
+            verified_on=_VERIFIED_MALAWI,
+            notes="CC0; full history, area level, long format (updated 2026-08-07).",
+        ),
+        SourceSpec(
+            id="fewsnet_ipc_mwi",
+            title="FEWS NET acute food insecurity classification, Malawi (2019 onwards)",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="ipcphase",
+            fewsnet_params={"country_code": "MW", "start_date": "2019-01-01"},
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_MALAWI,
+            notes="Public; monthly; IPC compatible phase per livelihood zone within districts.",
+        ),
+        SourceSpec(
+            id="fewsnet_prices_mwi",
+            title="FEWS NET market prices, Malawi (weekly, 2019 onwards)",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="marketpricefacts",
+            fewsnet_params={
+                "country_code": "MW",
+                "schedule": "Daily",
+                "fields": FEWS_NET_PRICE_FIELDS,
+            },
+            fewsnet_first_year=2019,
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_MALAWI,
+            notes="Public; raw retail prices, fetched per calendar year.",
+        ),
+        SourceSpec(
+            id="cod_ps_mwi",
+            title="OCHA subnational population statistics, Malawi (2023, districts)",
+            access=Access.HDX,
+            hdx_dataset="cod-ps-mwi",
+            hdx_resource="mwi_admpop_adm2_2023.csv",
+            publisher="OCHA",
+            verified_on=_VERIFIED_MALAWI,
+            notes="CC BY-IGO; district population with sex and age bands, 2023.",
+        ),
+        SourceSpec(
+            id="fewsnet_population_mwi",
+            title="FEWS NET population in need (IPC Phase 3+), Malawi, national",
+            access=Access.FEWS_NET,
+            fewsnet_endpoint="ipcpopulationsize",
+            fewsnet_params={"country_code": "MW"},
+            publisher="FEWS NET",
+            verified_on=_VERIFIED_MALAWI,
+            notes="Public; national ranges; Maguta keeps both bounds.",
+        ),
+        SourceSpec(
+            id="worldbank_mwi",
+            title="World Bank development indicators, Malawi",
+            access=Access.WORLD_BANK,
+            worldbank_country="MWI",
+            worldbank_indicators=WORLD_BANK_INDICATORS,
+            suffix=".json",
+            publisher="World Bank",
+            verified_on=_VERIFIED_MALAWI,
+            notes="CC BY 4.0; yearly.",
         ),
         SourceSpec(
             id="faostat_cpi",
