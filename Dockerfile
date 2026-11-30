@@ -1,7 +1,7 @@
 # The Maguta web service: question page, API and brief. Neo4j, Qdrant and the model are
 # reached over the network; their addresses and keys come from the environment at run time.
-# Built in Azure with `az acr build` (infra/deploy.sh) and in CI. A machine whose antivirus
-# or proxy inspects HTTPS needs that switched off for a local build.
+# Built by infra/deploy.sh and in CI. A machine whose antivirus or proxy inspects HTTPS needs
+# that switched off while it builds (the dependency downloads fail certificate checks).
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 # LightGBM needs the OpenMP runtime

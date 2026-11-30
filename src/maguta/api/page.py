@@ -109,7 +109,6 @@ form.addEventListener('submit', async (e) => {
     document.getElementById('notes').innerHTML = notes.map(n => '<li>' + esc(n) + '</li>').join('');
     const meta = [data.cited.length + ' figures cited', data.tokens.toLocaleString() + ' tokens',
       esc(data.model)];
-    if (data.trace_url) meta.push('<a href="' + esc(data.trace_url) + '">trace</a>');
     meta.push('<button type="button" id="dl">Download provenance bundle</button>');
     document.getElementById('meta').innerHTML = meta.map(m => '<span>' + m + '</span>').join('');
     document.getElementById('dl').addEventListener('click', () => {

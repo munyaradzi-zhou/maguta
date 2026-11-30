@@ -232,7 +232,7 @@ An example is in [examples/briefs/zimbabwe-2026-11](examples/briefs/zimbabwe-202
 
 Each question costs model tokens, so the service limits them: 4 questions a minute per client address, 300 a day in total, and 300 characters per question. Change these with `MAGUTA_API_QUESTIONS_PER_MINUTE`, `MAGUTA_API_QUESTIONS_PER_DAY` and `MAGUTA_API_QUESTION_MAX_CHARS`. The counters are kept in memory, which is exact for a single replica.
 
-The [Dockerfile](Dockerfile) builds the service image with the example brief. Neo4j, Qdrant and the model are reached over the network, configured by the same `MAGUTA_` variables. `infra/deploy.sh` builds the images in Azure; a local build behind an HTTPS inspecting antivirus or proxy needs it switched off for the build.
+The [Dockerfile](Dockerfile) builds the service image with the example brief. Neo4j, Qdrant and the model are reached over the network, configured by the same `MAGUTA_` variables. `infra/deploy.sh` builds and pushes the images; a build behind an HTTPS inspecting antivirus or proxy needs it switched off for the build.
 
 ### Tracing
 

@@ -12,14 +12,17 @@
 #   MAGUTA_IMAGE_TAG [git short sha]
 #   MAGUTA_ENVIRONMENT_ID: an existing Container Apps environment to share (its resource id),
 #     with MAGUTA_LOCATION set to its region; empty creates a new one
-# Images are built in Azure (az acr build), so nothing is pushed from this machine.
+#   MAGUTA_BUILD [local]: "local" builds with Docker here and pushes (az acr login, Entra
+#     token); "acr" builds in Azure with ACR Tasks, which some subscriptions do not allow
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1  # Git Bash on Windows: keep resource ids like /subscriptions/... as they are
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
 rg="${MAGUTA_RG:-rg-maguta-dev}"
 account="${MAGUTA_OPENAI_ACCOUNT:-aoai-maguta-dev}"
 tag="${MAGUTA_IMAGE_TAG:-$(git rev-parse --short HEAD)}"
+build="${MAGUTA_BUILD:-local}"
 for f in infra/neo4j/neo4j.dump infra/qdrant/fewsnet_reports.snapshot; do
   [ -s "$f" ] || { echo "missing $f: run infra/export_data.sh" >&2; exit 1; }
 done
@@ -40,10 +43,20 @@ echo "1/3 base resources in $rg"
 registry="$(az deployment group create -g "$rg" -n maguta-base -f infra/main.bicep \
   -p "${params[@]}" deployApp=false --query properties.outputs.registryName.value -o tsv)"
 
-echo "2/3 images $tag in $registry"
-az acr build -r "$registry" -t "maguta-api:$tag" . --no-logs -o none
-az acr build -r "$registry" -t "maguta-neo4j:$tag" infra/neo4j --no-logs -o none
-az acr build -r "$registry" -t "maguta-qdrant:$tag" infra/qdrant --no-logs -o none
+echo "2/3 images $tag in $registry ($build build)"
+server="$registry.azurecr.io"
+build_image() {  # name, context
+  if [ "$build" = acr ]; then
+    az acr build -r "$registry" -t "$1:$tag" "$2" --no-logs -o none
+  else
+    docker build -q -t "$server/$1:$tag" "$2" > /dev/null
+    docker push -q "$server/$1:$tag" > /dev/null
+  fi
+}
+[ "$build" = acr ] || az acr login -n "$registry" > /dev/null
+build_image maguta-api .
+build_image maguta-neo4j infra/neo4j
+build_image maguta-qdrant infra/qdrant
 
 echo "3/3 container app"
 url="$(az deployment group create -g "$rg" -n maguta-app -f infra/main.bicep \

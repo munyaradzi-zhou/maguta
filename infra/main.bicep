@@ -1,6 +1,7 @@
 // Maguta public demo on Azure Container Apps.
 //
-// One Container App runs three containers that share localhost: the web service (port 8000,
+// One Container App runs three containers that share localhost (together 2 vCPU and 4 GiB,
+// the largest size a consumption app may have): the web service (port 8000,
 // the only one the ingress exposes), Neo4j with the knowledge graph baked into its image and
 // Qdrant with the report index baked into its image. It scales to zero when idle; the
 // first request after that waits for the three to start. The data is read only and is
@@ -227,7 +228,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
         {
           name: 'api'
           image: '${registry.properties.loginServer}/maguta-api:${imageTag}'
-          resources: { cpu: json('1.0'), memory: '2Gi' }
+          resources: { cpu: json('0.75'), memory: '1.5Gi' }
           env: apiEnv
           probes: [
             {
@@ -246,11 +247,11 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
         {
           name: 'neo4j'
           image: '${registry.properties.loginServer}/maguta-neo4j:${imageTag}'
-          resources: { cpu: json('1.0'), memory: '2Gi' }
+          resources: { cpu: json('0.75'), memory: '1.5Gi' }
           env: [
             { name: 'NEO4J_AUTH', secretRef: 'neo4j-auth' }
-            { name: 'NEO4J_server_memory_heap_max__size', value: '768m' }
-            { name: 'NEO4J_server_memory_pagecache_size', value: '256m' }
+            { name: 'NEO4J_server_memory_heap_max__size', value: '512m' }
+            { name: 'NEO4J_server_memory_pagecache_size', value: '128m' }
           ]
         }
         {
