@@ -17,7 +17,8 @@ import duckdb
 import pandas as pd
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
-from maguta.staging.gazetteer import FEWS_NET_ADMIN2, Gazetteer
+from maguta.country import ZIMBABWE, Country
+from maguta.staging.gazetteer import FEWS_NET_ADMIN2_BY_COUNTRY, Gazetteer
 from maguta.staging.parsers import (
     parse_cod_admin,
     parse_cod_population,
@@ -46,13 +47,14 @@ from maguta.staging.quality import (
 
 # Freshness limits per source, in days since the latest observation.
 # FEWS NET reports monthly, so two missed reports make the classification stale.
+# Keyed by source kind; the country's source id is ``<kind>_<iso3>``.
 MAX_AGE_DAYS = {
-    "wfp_prices_zwe": 62,
-    "rainfall_zwe": 30,
-    "ipc_zwe": 240,
-    "fewsnet_ipc_zwe": 62,
-    "fewsnet_prices_zwe": 62,
-    "fewsnet_population_zwe": 62,
+    "wfp_prices": 62,
+    "rainfall": 30,
+    "ipc": 240,
+    "fewsnet_ipc": 62,
+    "fewsnet_prices": 62,
+    "fewsnet_population": 62,
 }
 
 
@@ -86,8 +88,9 @@ def build_warehouse(
     db_path: Path,
     today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     pins: Mapping[str, str] | None = None,
+    country: Country = ZIMBABWE,
 ) -> BuildReport:
-    """Stage every source and write the warehouse atomically.
+    """Stage every source of ``country`` and write the warehouse atomically.
 
     By default the latest snapshot of each source is used. ``pins`` (source id to snapshot
     id, as recorded in a provenance bundle) rebuilds exactly an earlier warehouse instead.
@@ -106,79 +109,79 @@ def build_warehouse(
         report.lineage[source_id] = snapshot_id
         return store.path(snapshot_id)
 
-    admin1, admin2 = parse_cod_admin(snapshot_path("cod_ab_zwe"))
+    src = country.source
+    admin1, admin2 = parse_cod_admin(snapshot_path(src("cod_ab")))
     gazetteer = Gazetteer(admin1, admin2)
-    markets = parse_wfp_markets(snapshot_path("wfp_markets_zwe"), gazetteer)
-    prices = parse_wfp_prices(snapshot_path("wfp_prices_zwe"), gazetteer)
-    rainfall = parse_rainfall(snapshot_path("rainfall_zwe"))
-    ipc = parse_ipc(snapshot_path("ipc_zwe"), gazetteer)
-    fews_gazetteer = Gazetteer(admin1, admin2, admin2_aliases=FEWS_NET_ADMIN2)
-    fewsnet_ipc = parse_fewsnet_ipc(snapshot_path("fewsnet_ipc_zwe"), fews_gazetteer)
-    fewsnet_prices = parse_fewsnet_prices(snapshot_path("fewsnet_prices_zwe"), fews_gazetteer)
-    population = parse_cod_population(snapshot_path("cod_ps_zwe"), admin2)
-    fewsnet_population = parse_fewsnet_population(snapshot_path("fewsnet_population_zwe"))
-    worldbank = parse_worldbank(snapshot_path("worldbank_zwe"))
+    markets = parse_wfp_markets(snapshot_path(src("wfp_markets")), gazetteer)
+    prices = parse_wfp_prices(snapshot_path(src("wfp_prices")), gazetteer)
+    rainfall = parse_rainfall(snapshot_path(src("rainfall")))
+    ipc = parse_ipc(snapshot_path(src("ipc")), gazetteer)
+    aliases = FEWS_NET_ADMIN2_BY_COUNTRY.get(country.iso3, {})
+    fews_gazetteer = Gazetteer(admin1, admin2, admin2_aliases=aliases)
+    fewsnet_ipc = parse_fewsnet_ipc(snapshot_path(src("fewsnet_ipc")), fews_gazetteer, country)
+    fewsnet_prices = parse_fewsnet_prices(snapshot_path(src("fewsnet_prices")), fews_gazetteer)
+    population = parse_cod_population(snapshot_path(src("cod_ps")), admin2)
+    fewsnet_population = parse_fewsnet_population(snapshot_path(src("fewsnet_population")), country)
+    worldbank = parse_worldbank(snapshot_path(src("worldbank")))
     faostat = pd.concat(
         [
-            parse_faostat(snapshot_path(source_id), code)
+            parse_faostat(snapshot_path(source_id), code, country)
             for source_id, code in FAOSTAT_SOURCES.items()
         ],
         ignore_index=True,
     )
 
     tables: dict[str, tuple[pd.DataFrame, list[str]]] = {
-        "admin1": (admin1, ["cod_ab_zwe"]),
-        "admin2": (admin2, ["cod_ab_zwe"]),
-        "markets": (markets, ["wfp_markets_zwe", "cod_ab_zwe"]),
-        "prices": (prices, ["wfp_prices_zwe", "cod_ab_zwe"]),
-        "rainfall": (rainfall, ["rainfall_zwe"]),
-        "ipc": (ipc, ["ipc_zwe", "cod_ab_zwe"]),
-        "fewsnet_ipc": (fewsnet_ipc, ["fewsnet_ipc_zwe", "cod_ab_zwe"]),
-        "fewsnet_prices": (fewsnet_prices, ["fewsnet_prices_zwe", "cod_ab_zwe"]),
-        "population": (population, ["cod_ps_zwe", "cod_ab_zwe"]),
-        "fewsnet_population": (fewsnet_population, ["fewsnet_population_zwe"]),
-        "worldbank": (worldbank, ["worldbank_zwe"]),
+        "admin1": (admin1, [src("cod_ab")]),
+        "admin2": (admin2, [src("cod_ab")]),
+        "markets": (markets, [src("wfp_markets"), src("cod_ab")]),
+        "prices": (prices, [src("wfp_prices"), src("cod_ab")]),
+        "rainfall": (rainfall, [src("rainfall")]),
+        "ipc": (ipc, [src("ipc"), src("cod_ab")]),
+        "fewsnet_ipc": (fewsnet_ipc, [src("fewsnet_ipc"), src("cod_ab")]),
+        "fewsnet_prices": (fewsnet_prices, [src("fewsnet_prices"), src("cod_ab")]),
+        "population": (population, [src("cod_ps"), src("cod_ab")]),
+        "fewsnet_population": (fewsnet_population, [src("fewsnet_population")]),
+        "worldbank": (worldbank, [src("worldbank")]),
         "faostat": (faostat, list(FAOSTAT_SOURCES)),
     }
 
     now = today()
     report.issues = [
-        *ipc_phase_issues(ipc),
-        *missing_admin_issues(prices, "wfp_prices_zwe"),
-        *missing_admin_issues(markets, "wfp_markets_zwe"),
-        *fewsnet_scope_issues(fewsnet_ipc),
-        *fewsnet_price_usd_issues(fewsnet_prices),
-        *missing_admin_issues(fewsnet_prices, "fewsnet_prices_zwe"),
+        *ipc_phase_issues(ipc, country),
+        *missing_admin_issues(prices, src("wfp_prices")),
+        *missing_admin_issues(markets, src("wfp_markets")),
+        *fewsnet_scope_issues(fewsnet_ipc, country),
+        *fewsnet_price_usd_issues(fewsnet_prices, country),
+        *missing_admin_issues(fewsnet_prices, src("fewsnet_prices")),
         *staleness_issue(
-            "wfp_prices_zwe", prices["date"].max().date(), now, MAX_AGE_DAYS["wfp_prices_zwe"]
+            src("wfp_prices"), prices["date"].max().date(), now, MAX_AGE_DAYS["wfp_prices"]
         ),
         *staleness_issue(
-            "rainfall_zwe", rainfall["date"].max().date(), now, MAX_AGE_DAYS["rainfall_zwe"]
+            src("rainfall"), rainfall["date"].max().date(), now, MAX_AGE_DAYS["rainfall"]
         ),
+        *staleness_issue(src("ipc"), ipc["analysis_month"].max().date(), now, MAX_AGE_DAYS["ipc"]),
         *staleness_issue(
-            "ipc_zwe", ipc["analysis_month"].max().date(), now, MAX_AGE_DAYS["ipc_zwe"]
-        ),
-        *staleness_issue(
-            "fewsnet_ipc_zwe",
+            src("fewsnet_ipc"),
             fewsnet_ipc["reporting_month"].max().date(),
             now,
-            MAX_AGE_DAYS["fewsnet_ipc_zwe"],
+            MAX_AGE_DAYS["fewsnet_ipc"],
         ),
         *staleness_issue(
-            "fewsnet_prices_zwe",
+            src("fewsnet_prices"),
             fewsnet_prices.loc[fewsnet_prices["status"] == "Collected", "period_date"].max().date(),
             now,
-            MAX_AGE_DAYS["fewsnet_prices_zwe"],
+            MAX_AGE_DAYS["fewsnet_prices"],
         ),
         *staleness_issue(
-            "fewsnet_population_zwe",
+            src("fewsnet_population"),
             fewsnet_population["reporting_month"].max().date(),
             now,
-            MAX_AGE_DAYS["fewsnet_population_zwe"],
+            MAX_AGE_DAYS["fewsnet_population"],
         ),
-        *population_year_issue(population, now),
-        *population_cross_source_issue(population, worldbank),
-        *worldbank_lag_issues(worldbank, now),
+        *population_year_issue(population, now, country),
+        *population_cross_source_issue(population, worldbank, country),
+        *worldbank_lag_issues(worldbank, now, country),
         *faostat_rounding_issues(faostat),
     ]
 
