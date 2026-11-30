@@ -113,12 +113,10 @@ def answer_prov(answer: Answer, created_at: datetime) -> ProvDocument:
     return doc
 
 
-def write_answer_bundle(
-    answer: Answer, path: Path, plan: list[dict[str, Any]] | None = None
-) -> Path:
-    """Write the answer bundle; ``plan`` lists the steps of a planned answer."""
+def answer_bundle(answer: Answer, plan: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The answer bundle; ``plan`` lists the steps of a planned answer."""
     created_at = datetime.now(UTC)
-    payload = {
+    return {
         "format": ANSWER_FORMAT,
         "version": ANSWER_VERSION,
         "answer_id": answer_id(answer),
@@ -142,6 +140,13 @@ def write_answer_bundle(
         "created_at": created_at.isoformat(),
         "prov": json.loads(answer_prov(answer, created_at).serialize(format="json")),
     }
+
+
+def write_answer_bundle(
+    answer: Answer, path: Path, plan: list[dict[str, Any]] | None = None
+) -> Path:
+    """Write the answer bundle; ``plan`` lists the steps of a planned answer."""
+    payload = answer_bundle(answer, plan)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=1, sort_keys=True, default=str), encoding="utf-8")
     return path

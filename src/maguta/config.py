@@ -5,16 +5,19 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """All configuration in one validated object. Secrets never have defaults."""
 
-    model_config = SettingsConfigDict(env_prefix="MAGUTA_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="MAGUTA_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     data_dir: Path = Path("data")
+    environment: str = "local"  # "local" or "azure"; tags traces
     http_timeout_s: float = 60.0
     http_user_agent: str | None = None
     # Verify TLS against the operating system trust store instead of certifi. Needed behind
@@ -49,6 +52,26 @@ class Settings(BaseSettings):
 
     # Report passage index. Local: `docker compose up -d qdrant`.
     qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: SecretStr | None = None
+
+    # Tracing (Langfuse). Read with or without the MAGUTA_ prefix, as the Langfuse docs name them.
+    langfuse_public_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MAGUTA_LANGFUSE_PUBLIC_KEY", "LANGFUSE_PUBLIC_KEY"),
+    )
+    langfuse_secret_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MAGUTA_LANGFUSE_SECRET_KEY", "LANGFUSE_SECRET_KEY"),
+    )
+    langfuse_host: str | None = Field(
+        default=None, validation_alias=AliasChoices("MAGUTA_LANGFUSE_HOST", "LANGFUSE_HOST")
+    )
+
+    # Public web service (`maguta serve`): limits that keep the demo's model spend bounded.
+    api_questions_per_minute: int = 4  # per client address
+    api_questions_per_day: int = 300  # whole service, reset at midnight UTC
+    api_question_max_chars: int = 300
+    brief_dir: Path | None = None  # the brief to serve; default: newest under data/briefs
 
 
 @lru_cache(maxsize=1)

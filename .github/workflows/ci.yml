@@ -34,7 +34,7 @@ jobs:
           enable-cache: true
 
       - name: Install
-        run: uv sync --locked --python 3.12
+        run: uv sync --locked --extra serve --python 3.12
 
       - name: Lint
         run: uv run ruff check .
@@ -49,3 +49,20 @@ jobs:
         env:
           MAGUTA_NEO4J_TEST_URI: bolt://localhost:7687
         run: uv run pytest -m "not live"
+
+  image:
+    name: Build service image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -t maguta:ci .
+
+      - name: Smoke test
+        run: |
+          docker run -d --name maguta -p 8000:8000 maguta:ci
+          for i in $(seq 1 30); do curl -fs localhost:8000/healthz && break; sleep 1; done
+          curl -fs localhost:8000/ | grep -q "every number"
+          curl -fs localhost:8000/brief | grep -q "Zimbabwe"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/readyz)" = 503

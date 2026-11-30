@@ -10,6 +10,7 @@ import httpx2
 import openai
 import truststore
 
+from maguta import observe
 from maguta.agent.lookup import ModelTurn, ToolCallRecord
 from maguta.config import Settings
 
@@ -59,6 +60,22 @@ class AzureChat:
     def complete(
         self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]
     ) -> ModelTurn:
+        """One model turn, traced as a Langfuse generation when tracing is on."""
+        with observe.span(
+            "model", as_type="generation", model=self._deployment, input=list(messages)
+        ) as gen:
+            turn = self._complete(messages, tools)
+            gen.update(
+                output=turn.content
+                or [{"tool": c.name, "arguments": c.arguments} for c in turn.tool_calls],
+                usage_details=observe.usage(turn.input_tokens, turn.output_tokens),
+                metadata={"api": self.api, "temperature": self.temperature_note},
+            )
+        return turn
+
+    def _complete(
+        self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]
+    ) -> ModelTurn:
         if self.api == "responses":
             return self._respond(messages, tools)
         try:
@@ -73,15 +90,21 @@ class AzureChat:
             # Some models (reasoning models) accept only their default temperature.
             self._temperature = None
             self.temperature_note = "default (the deployment refuses a set temperature)"
-            return self.complete(messages, tools)
+            return self._complete(messages, tools)
         message = response.choices[0].message
         calls = tuple(
             ToolCallRecord(c.id, c.function.name, c.function.arguments)
             for c in message.tool_calls or ()
             if c.type == "function"
         )
-        tokens = response.usage.total_tokens if response.usage else 0
-        return ModelTurn(content=message.content, tool_calls=calls, tokens=tokens)
+        u = response.usage
+        return ModelTurn(
+            content=message.content,
+            tool_calls=calls,
+            tokens=u.total_tokens if u else 0,
+            input_tokens=u.prompt_tokens if u else 0,
+            output_tokens=u.completion_tokens if u else 0,
+        )
 
     def _create(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> Any:
         return self._client.chat.completions.create(
@@ -115,8 +138,14 @@ class AzureChat:
                 calls.append(ToolCallRecord(item.call_id, item.name, item.arguments))
             elif item.type == "message":
                 texts += [c.text for c in item.content if c.type == "output_text"]
-        tokens = response.usage.total_tokens if response.usage else 0
-        return ModelTurn(content="".join(texts) or None, tool_calls=tuple(calls), tokens=tokens)
+        u = response.usage
+        return ModelTurn(
+            content="".join(texts) or None,
+            tool_calls=tuple(calls),
+            tokens=u.total_tokens if u else 0,
+            input_tokens=u.input_tokens if u else 0,
+            output_tokens=u.output_tokens if u else 0,
+        )
 
 
 def responses_tool(tool: dict[str, Any]) -> dict[str, Any]:

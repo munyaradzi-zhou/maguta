@@ -8,7 +8,7 @@ import tempfile
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import httpx
 import neo4j
@@ -16,9 +16,10 @@ import pandas as pd
 import typer
 from qdrant_client import QdrantClient
 
+from maguta import observe
+from maguta.agent.ask import Asker
 from maguta.agent.azure import AzureChat, AzureEmbedder, ModelNotConfiguredError
 from maguta.agent.lookup import Answer, LookupAgent
-from maguta.agent.planner import Planner, Step
 from maguta.analytics.alps import alps_by_market, monthly_usd_prices
 from maguta.analytics.food_insecurity import district_phases, exposure
 from maguta.analytics.rainfall import season_to_date
@@ -368,7 +369,8 @@ def _report_index() -> ReportIndex | None:
         embedder = AzureEmbedder(settings)
     except ModelNotConfiguredError:
         return None
-    return ReportIndex(QdrantClient(url=settings.qdrant_url), embedder)
+    key = settings.qdrant_api_key.get_secret_value() if settings.qdrant_api_key else None
+    return ReportIndex(QdrantClient(url=settings.qdrant_url, api_key=key), embedder)
 
 
 @app.command()
@@ -404,19 +406,6 @@ def mcp() -> None:
         build_server(Lookups(driver, get_settings().neo4j_database), _report_index()).run("stdio")
 
 
-def _step_record(step: Step, answer: Answer | None) -> dict[str, Any]:
-    return {
-        "id": step.id,
-        "question": step.question,
-        "depends_on": list(step.depends_on),
-        "answer": answer.text if answer else None,
-        "verified": answer.verified if answer else False,
-        "outcome": answer.outcome if answer else "refuse",
-        "problems": answer.problems if answer else [],
-        "cited": list(answer.cited) if answer else [],
-    }
-
-
 def _status(answer: Answer) -> str:
     claims = answer.ledger.claims if answer.ledger else []
     if not answer.verified:
@@ -447,33 +436,47 @@ def ask(
     except ModelNotConfiguredError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
+    observe.configure(get_settings())
     with _driver() as driver:
         lookups = Lookups(driver, get_settings().neo4j_database)
-        server = build_server(lookups, _report_index())
-        entailer = ChatEntailer(model)
-        agent = LookupAgent(server, model, entailer=entailer, places=lookups.place_names())
-        steps: list[dict[str, Any]] = []
-        if plan:
-            planned = Planner(agent, model).answer(question)
-            answer = planned.final
-            steps = [_step_record(s, planned.answers.get(s.id)) for s in planned.steps]
-            for record in steps:
-                deps = ",".join(record["depends_on"]) or "-"
-                typer.echo(f"step {record['id']} (after {deps}): {record['question']}")
-            if planned.plan_note:
-                typer.echo(planned.plan_note)
-            typer.echo("")
-        else:
-            answer = agent.answer(question)
+        asker = Asker(build_server(lookups, _report_index()), model, lookups.place_names)
+        asked = asker.ask(question, plan=plan)
+    observe.flush()
+    answer, steps = asked.answer, asked.steps
+    for record in steps:
+        deps = ",".join(record["depends_on"]) or "-"
+        typer.echo(f"step {record['id']} (after {deps}): {record['question']}")
+    if asked.plan_note:
+        typer.echo(asked.plan_note)
+    if plan:
+        typer.echo("")
     typer.echo(answer.text)
     typer.echo("")
     for use in answer.tool_uses:
         typer.echo(f"tool {use.name}({use.arguments}) -> {len(use.output_ids)} figures")
-    typer.echo(f"{_status(answer)}; {answer.tokens + entailer.tokens} tokens ({answer.model})")
+    typer.echo(f"{_status(answer)}; {asked.tokens} tokens ({answer.model})")
+    if asked.trace_id:
+        typer.echo(f"trace {observe.trace_url(asked.trace_id)}")
     if bundle is not None:
         typer.echo(f"bundle {write_answer_bundle(answer, bundle, steps)}")
     if not answer.verified:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port.")] = 8000,
+) -> None:
+    """Serve the question page, the API and the brief over HTTP (needs the serve extra)."""
+    try:
+        import uvicorn  # noqa: PLC0415 - the serve extra is optional
+
+        from maguta.api.main import make_app  # noqa: PLC0415
+    except ImportError as exc:
+        typer.secho("install the serve extra: uv sync --extra serve", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    uvicorn.run(make_app(), host=host, port=port, proxy_headers=True, forwarded_allow_ips="*")
 
 
 bench_app = typer.Typer(help="MagutaBench: generate, run and compare.", no_args_is_help=True)
