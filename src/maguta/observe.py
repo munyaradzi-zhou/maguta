@@ -1,7 +1,8 @@
 """Tracing with Langfuse: one trace per question, a generation per model call, a span per tool.
 
 Tracing is on when the Langfuse keys are set (``LANGFUSE_PUBLIC_KEY``, ``LANGFUSE_SECRET_KEY``
-and ``LANGFUSE_HOST``, or the same names with the ``MAGUTA_`` prefix) and off otherwise; with
+and ``LANGFUSE_HOST`` or ``LANGFUSE_BASE_URL``, or the same names with the ``MAGUTA_``
+prefix) and off otherwise; with
 tracing off every call here does nothing, so the agent runs the same either way. Spans nest
 through the OpenTelemetry context, so a model call made inside a question's span lands in
 that question's trace without passing anything around.
@@ -15,6 +16,7 @@ from contextlib import contextmanager
 from importlib.metadata import version
 from typing import Any
 
+import truststore
 from langfuse import Langfuse
 
 from maguta.config import Settings
@@ -47,6 +49,10 @@ def configure(settings: Settings, environment: str = "local") -> bool:
         _state.client = None
         log.info("tracing off: Langfuse keys not set")
         return False
+    if settings.use_system_trust_store:
+        # Langfuse's API client and span exporter verify TLS with certifi; behind an HTTPS
+        # inspecting proxy only the operating system store trusts the proxy's root.
+        truststore.inject_into_ssl()
     _state.client = Langfuse(
         public_key=public,
         secret_key=secret.get_secret_value(),

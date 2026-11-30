@@ -68,6 +68,7 @@ class ModelTurn:
     tokens: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    model: str = ""  # the model that answered, as the API names it (e.g. gpt-4.1-mini-2025-04-14)
 
 
 @dataclass(frozen=True)

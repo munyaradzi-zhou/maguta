@@ -65,7 +65,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("MAGUTA_LANGFUSE_SECRET_KEY", "LANGFUSE_SECRET_KEY"),
     )
     langfuse_host: str | None = Field(
-        default=None, validation_alias=AliasChoices("MAGUTA_LANGFUSE_HOST", "LANGFUSE_HOST")
+        default=None,
+        validation_alias=AliasChoices("MAGUTA_LANGFUSE_HOST", "LANGFUSE_HOST", "LANGFUSE_BASE_URL"),
     )
 
     # Public web service (`maguta serve`): limits that keep the demo's model spend bounded.

@@ -8,7 +8,7 @@
 #   MAGUTA_RG [rg-maguta-dev]  MAGUTA_OPENAI_ACCOUNT [aoai-maguta-dev]
 #   MAGUTA_AZURE_OPENAI_ENDPOINT, MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT [chat-mini],
 #   MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT [embed-large]  (read from .env when present)
-#   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST   (optional; tracing off without)
+#   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL or LANGFUSE_HOST (optional)
 #   MAGUTA_IMAGE_TAG [git short sha]
 #   MAGUTA_ENVIRONMENT_ID: an existing Container Apps environment to share (its resource id),
 #     with MAGUTA_LOCATION set to its region; empty creates a new one
@@ -33,7 +33,7 @@ params=(
   existingEnvironmentId="${MAGUTA_ENVIRONMENT_ID:-}"
   langfusePublicKey="${LANGFUSE_PUBLIC_KEY:-}"
   langfuseSecretKey="${LANGFUSE_SECRET_KEY:-}"
-  langfuseHost="${LANGFUSE_HOST:-https://cloud.langfuse.com}"
+  langfuseHost="${LANGFUSE_BASE_URL:-${LANGFUSE_HOST:-https://cloud.langfuse.com}}"
 )
 
 echo "1/3 base resources in $rg"

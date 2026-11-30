@@ -87,7 +87,13 @@ class AzureChat:
                 output=turn.content
                 or [{"tool": c.name, "arguments": c.arguments} for c in turn.tool_calls],
                 usage_details=observe.usage(turn.input_tokens, turn.output_tokens),
-                metadata={"api": self.api, "temperature": self.temperature_note},
+                # the model name (not the deployment's) lets Langfuse price the call
+                model=turn.model or None,
+                metadata={
+                    "api": self.api,
+                    "deployment": self._deployment,
+                    "temperature": self.temperature_note,
+                },
             )
         return turn
 
@@ -122,6 +128,7 @@ class AzureChat:
             tokens=u.total_tokens if u else 0,
             input_tokens=u.prompt_tokens if u else 0,
             output_tokens=u.completion_tokens if u else 0,
+            model=response.model or "",
         )
 
     def _create(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> Any:
@@ -163,6 +170,7 @@ class AzureChat:
             tokens=u.total_tokens if u else 0,
             input_tokens=u.input_tokens if u else 0,
             output_tokens=u.output_tokens if u else 0,
+            model=response.model or "",
         )
 
 
