@@ -121,6 +121,19 @@ def test_a_figure_cited_for_the_wrong_place_is_caught() -> None:
     ]
 
 
+def test_a_district_figure_is_also_about_its_country() -> None:
+    seen = {
+        A: {**SEEN[A], "country": "ZW"},
+        B: {**SEEN[B], "country": "MW", "place": "Balaka", "pcode": "MW312"},
+    }
+    ok = f"In Zimbabwe, Beitbridge received 42.56% of average [{A}]."
+    assert build_ledger(ok, seen, "", AS_OF).problems() == []
+    wrong = f"In Zimbabwe, Balaka received 45.51% of average [{B}]."
+    assert build_ledger(wrong, seen, "", AS_OF).problems() == [
+        f"names zimbabwe but {B} is about balaka, malawi"
+    ]
+
+
 def test_text_after_the_last_citation_is_bound_to_it() -> None:
     found = problems(f"Beitbridge received 42.56% [{A}], while Matobo got 45.51%.")
     assert f"45.51% is the value of {B}, not of {A} which it is cited with" in found

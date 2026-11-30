@@ -24,11 +24,17 @@ WITH r, place, m, collect(DISTINCT run) AS runs,
      collect(DISTINCT {source_id: s.source_id, retrieved_at: left(s.retrieved_at, 10)})
        AS sources
 RETURN r.output_id AS output_id, r.indicator AS indicator, r.value AS value, r.unit AS unit,
+       left(place.pcode, 2) AS country,
        r.category AS category, r.period_start AS period_start, r.period_end AS period_end,
        r.method AS method, place.pcode AS pcode, place.name AS place, m.name AS market,
        [x IN runs | x.bundle] AS bundles,
        [x IN sources WHERE x.source_id IS NOT NULL] AS sources
 """
+
+
+# P-codes and FEWS NET market ids start with the country's ISO alpha 2 code (ZW, MW), so
+# a prefix keeps one country; a country's own P-code is that code.
+COUNTRY_PCODE_LEN = 2
 
 
 def _month(iso: str) -> int:
@@ -84,22 +90,28 @@ class Lookups:
             "MATCH (:Place {pcode: $pcode})-[:PART_OF*1..2]->(p:Place) RETURN p.pcode AS pcode",
             pcode=pcode,
         )
-        return [r["pcode"] for r in rows if r["pcode"] != "ZW"]
+        return [r["pcode"] for r in rows if len(r["pcode"]) > COUNTRY_PCODE_LEN]
 
-    def by_indicator(self, indicator: str) -> list[dict[str, Any]]:
-        """Every figure with exactly this indicator key, across places."""
+    def by_indicator(self, indicator: str, country: str | None = None) -> list[dict[str, Any]]:
+        """Every figure with exactly this indicator key, across places (of one country)."""
         return self._read(
-            "MATCH (r:Result {indicator: $indicator})" + _FIGURE + " ORDER BY value, place",
+            "MATCH (r:Result {indicator: $indicator})-[:ABOUT]->(at:Place)"
+            " WHERE $country IS NULL OR at.pcode STARTS WITH $country"
+            + _FIGURE
+            + " ORDER BY value, place",
             indicator=indicator,
+            country=country,
         )
 
-    def districts(self) -> list[dict[str, Any]]:
-        """Every district with its province."""
+    def districts(self, country: str | None = None) -> list[dict[str, Any]]:
+        """Every district with its province (of one country)."""
         return self._read(
             """
             MATCH (d:District)-[:PART_OF]->(p:Province)
+            WHERE $country IS NULL OR d.pcode STARTS WITH $country
             RETURN d.pcode AS pcode, d.name AS name, p.name AS province ORDER BY name
-            """
+            """,
+            country=country,
         )
 
     def place_names(self) -> list[str]:
@@ -122,44 +134,53 @@ class Lookups:
         )
         return [r["indicator"] for r in rows]
 
-    def price_alerts(self, product: str = "maize_grain") -> list[dict[str, Any]]:
+    def price_alerts(
+        self, product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
         """Latest ALPS reading per market for a product, highest price warning first.
 
         The product matches by its words in any order ('white maize grain' finds
         'alps.maize_grain_white'). Each row also says how many months its reading is behind
-        the newest market's, since a market whose series stopped years ago still has a
-        latest reading.
+        the newest market's (in the same country), since a market whose series stopped
+        years ago still has a latest reading. ``country`` keeps one country's markets.
         """
         words = [w for w in re.split(r"[^a-z0-9]+", product.lower()) if w]
         rows = [
             r
             for r in self._read(
-                "MATCH (r:Result) WHERE r.indicator STARTS WITH 'alps.'"
+                "MATCH (r:Result)-[:AT_MARKET]->(mk:Market)"
+                " WHERE r.indicator STARTS WITH 'alps.'"
+                " AND ($country IS NULL OR mk.fnid STARTS WITH $country)"
                 + _FIGURE
-                + " ORDER BY value DESC"
+                + " ORDER BY value DESC",
+                country=country,
             )
             if all(w in str(r["indicator"]) for w in words)
         ]
-        if rows:
-            newest = max(_month(r["period_start"]) for r in rows)
-            for r in rows:
-                r["months_behind_newest"] = newest - _month(r["period_start"])
+        newest: dict[str, int] = {}
+        for r in rows:
+            month = _month(r["period_start"])
+            newest[r["country"]] = max(newest.get(r["country"], month), month)
+        for r in rows:
+            r["months_behind_newest"] = newest[r["country"]] - _month(r["period_start"])
         return rows
 
     def forecasts(
-        self, product: str = "maize_grain", pcode: str | None = None
+        self, product: str = "maize_grain", pcode: str | None = None, country: str | None = None
     ) -> list[dict[str, Any]]:
         """Forecast points and interval bounds for a product, optionally one place.
 
         The product matches by its words in any order, as in ``price_alerts``. ``pcode`` is a
         place (a province keeps its districts) or a FEWS NET market id. Filtering happens in
-        the query, so the row limit applies to what was asked for.
+        the query, so the row limit applies to what was asked for. ``country`` keeps one
+        country when no ``pcode`` is given.
         """
         words = [w for w in re.split(r"[^a-z0-9]+", product.lower()) if w]
         return self._read(
             """
             MATCH (r:Result)-[:ABOUT]->(at:Place) WHERE r.indicator STARTS WITH 'forecast.'
               AND all(w IN $words WHERE r.indicator CONTAINS w)
+              AND ($country IS NULL OR at.pcode STARTS WITH $country)
               AND ($pcode IS NULL OR at.pcode = $pcode
                    OR (at)-[:PART_OF]->(:Province {pcode: $pcode})
                    OR EXISTS { (r)-[:AT_MARKET]->(:Market {fnid: $pcode}) })
@@ -168,20 +189,42 @@ class Lookups:
             + " ORDER BY market, period_start, indicator",
             pcode=pcode,
             words=words,
+            country=None if pcode else country,
         )
 
-    def districts_at_phase(self, min_phase: int = 3, scenario: str = "CS") -> list[dict[str, Any]]:
+    def districts_at_phase(
+        self, min_phase: int = 3, scenario: str = "CS", country: str | None = None
+    ) -> list[dict[str, Any]]:
         """Districts whose highest zone phase is at least ``min_phase`` in a FEWS NET scenario."""
         return self._read(
             """
-            MATCH (r:Result)-[:ABOUT]->(:District)
+            MATCH (r:Result)-[:ABOUT]->(d:District)
             WHERE r.indicator = 'fews_net.max_zone_phase.' + toLower($scenario)
               AND r.value >= $min_phase
+              AND ($country IS NULL OR d.pcode STARTS WITH $country)
             """
             + _FIGURE
             + " ORDER BY value DESC, place",
             min_phase=min_phase,
             scenario=scenario,
+            country=country,
+        )
+
+    def stored(self, output_ids: list[str]) -> list[dict[str, Any]]:
+        """The stored record of each figure: what a query row cites, from the graph itself."""
+        if not output_ids:
+            return []
+        return self._read(
+            """
+            MATCH (r:Result)-[:ABOUT]->(place:Place) WHERE r.output_id IN $ids
+            OPTIONAL MATCH (r)-[:AT_MARKET]->(m:Market)
+            RETURN r.output_id AS output_id, r.indicator AS indicator, r.value AS value,
+                   r.unit AS unit, r.period_start AS period_start, r.period_end AS period_end,
+                   place.pcode AS pcode, place.name AS place, m.name AS market,
+                   left(place.pcode, 2) AS country
+            ORDER BY output_id
+            """,
+            ids=output_ids,
         )
 
     def query(

@@ -34,7 +34,7 @@ from maguta.briefs.summary import summary as brief_summary
 from maguta.config import get_settings
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotIntegrityError, SnapshotManifest, SnapshotStore
-from maguta.country import country
+from maguta.country import COUNTRIES, ZIMBABWE, Country, country
 from maguta.eval import bench as magutabench
 from maguta.eval.gate import Gate, read_gate
 from maguta.eval.gate import choose as choose_gate
@@ -68,7 +68,7 @@ from maguta.ingest.http import build_client
 from maguta.ingest.reports import FewsNetReports
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
-from maguta.knowledge.graph import build_payload, load_graph
+from maguta.knowledge.graph import build_payload, load_graph, merge
 from maguta.knowledge.reports import ReportIndex, build_passages
 from maguta.provenance.answer import write_answer_bundle
 from maguta.provenance.brief import write_brief_bundle
@@ -177,11 +177,7 @@ def build(
 ) -> None:
     """Stage the latest snapshots into the DuckDB warehouse (all or nothing)."""
     settings = get_settings()
-    try:
-        chosen = country(country_code or settings.country)
-    except ValueError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=2) from exc
+    chosen = _country(country_code)
     store = SnapshotStore(settings.data_dir / "snapshots")
     report = build_warehouse(store, settings.data_dir / chosen.warehouse_name, country=chosen)
     for name, rows in report.tables.items():
@@ -196,24 +192,42 @@ def build(
     typer.echo(f"built {report.db_path}")
 
 
-def _db() -> Path:
-    return get_settings().data_dir / "maguta.duckdb"
+CountryOption = Annotated[
+    str | None,
+    typer.Option("--country", help="ISO alpha 3 code (default: MAGUTA_COUNTRY, ZWE)."),
+]
 
 
-def _tables(*tables: str) -> tuple[dict[str, pd.DataFrame], tuple[str, ...]]:
+def _country(code: str | None) -> Country:
     try:
-        return read_tables(_db(), *tables)
+        return country(code or get_settings().country)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+
+def _db(c: Country = ZIMBABWE) -> Path:
+    return get_settings().data_dir / c.warehouse_name
+
+
+def _tables(*tables: str, c: Country = ZIMBABWE) -> tuple[dict[str, pd.DataFrame], tuple[str, ...]]:
+    try:
+        return read_tables(_db(c), *tables)
     except WarehouseMissingError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
 
 
-def _results(name: str, params: dict[str, str], bundle: Path | None) -> dict[str, Result]:
+def _results(
+    name: str, params: dict[str, str], bundle: Path | None, c: Country = ZIMBABWE
+) -> dict[str, Result]:
     """Results of a registered analysis by location key, writing a bundle when asked."""
+    if c != ZIMBABWE:  # Zimbabwe runs carry no country, so their ids stay as recorded
+        params = {**params, "country": c.iso3}
     if bundle is None:
-        results = run_analysis(name, params, _db())
+        results = run_analysis(name, params, _db(c))
     else:
-        run = capture(name, params, _db())
+        run = capture(name, params, _db(c))
         settings = get_settings()
         write_bundle(run, SnapshotStore(settings.data_dir / "snapshots"), bundle)
         typer.echo(f"bundle {bundle} ({len(run.results)} results, {len(run.pins)} snapshots)")
@@ -231,14 +245,16 @@ def alps(
     product: Annotated[str, typer.Argument(help="FEWS NET product name.")] = "Maize Grain (White)",
     unit: Annotated[str, typer.Option(help="Common unit: kg, L or ea.")] = "kg",
     bundle: BundleOption = None,
+    country_code: CountryOption = None,
 ) -> None:
     """ALPS price alerts per market from FEWS NET USD prices (latest month of each market)."""
-    frames, _ = _tables("fewsnet_prices")
+    c = _country(country_code)
+    frames, _ = _tables("fewsnet_prices", c=c)
     markets = alps_by_market(monthly_usd_prices(frames["fewsnet_prices"], product, unit))
     if not markets:
         typer.secho(f"no USD prices for {product!r} per {unit}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
-    results = _results("alps", {"product": product, "unit": unit}, bundle)
+    results = _results("alps", {"product": product, "unit": unit}, bundle, c)
     fitted = [row["month"] for m in markets if (row := m.latest()) is not None]
     newest = max(fitted) if fitted else None
     for m in markets:
@@ -261,10 +277,11 @@ def alps(
 
 
 @app.command()
-def rainfall(bundle: BundleOption = None) -> None:
+def rainfall(bundle: BundleOption = None, country_code: CountryOption = None) -> None:
     """Season to date rainfall per district, as % of the long term average."""
-    frames, _ = _tables("rainfall", "admin2")
-    std = season_to_date(frames["rainfall"])
+    c = _country(country_code)
+    frames, _ = _tables("rainfall", "admin2", c=c)
+    std = season_to_date(frames["rainfall"], start_month=c.season_start_month)
     if std.table.empty:
         typer.secho(
             f"no district has every dekad since {std.season_start:%d %b %Y}; nothing to report",
@@ -272,7 +289,7 @@ def rainfall(bundle: BundleOption = None) -> None:
             err=True,
         )
         raise typer.Exit(code=1)
-    results = _results("rainfall", {}, bundle)
+    results = _results("rainfall", {}, bundle, c)
     names = frames["admin2"].set_index("pcode")["name"]
     typer.echo(
         f"Season {std.season_start:%d %b %Y} to dekad of {std.last_dekad:%d %b %Y}; "
@@ -294,11 +311,13 @@ def rainfall(bundle: BundleOption = None) -> None:
 def districts(
     scenario: Annotated[str, typer.Option(help="CS, ML1 or ML2.")] = "CS",
     bundle: BundleOption = None,
+    country_code: CountryOption = None,
 ) -> None:
     """Highest FEWS NET zone phase per district, and people living in affected districts."""
-    frames, _ = _tables("fewsnet_ipc", "population", "admin2")
+    c = _country(country_code)
+    frames, _ = _tables("fewsnet_ipc", "population", "admin2", c=c)
     phases = district_phases(frames["fewsnet_ipc"], frames["population"], scenario)
-    results = _results("districts", {"scenario": scenario}, bundle)
+    results = _results("districts", {"scenario": scenario}, bundle, c)
     names = frames["admin2"].set_index("pcode")["name"]
     typer.echo(
         f"FEWS NET {scenario}, reported {phases.reporting_month:%b %Y}, "
@@ -315,7 +334,7 @@ def districts(
     affected, classified, unclassified = exposure(phases)
     typer.echo(
         f"People in districts with a Phase 3+ zone: {affected:,} of {classified:,} in classified "
-        f"districts ({affected / classified:.0%}); exposure, not need. {results['ZW'].output_id}"
+        f"districts ({affected / classified:.0%}); exposure, not need. {results[c.pcode].output_id}"
     )
     typer.echo(
         f"Not classified by FEWS NET: {len(phases.unclassified)} districts, {unclassified:,} people"
@@ -365,11 +384,16 @@ def _driver() -> neo4j.Driver:
 
 @app.command()
 def graph() -> None:
-    """Rerun the analyses, write their bundles, and rebuild the Neo4j knowledge graph."""
+    """Rerun the analyses, write their bundles, and rebuild the Neo4j knowledge graph.
+
+    Every country whose warehouse is built goes into the one graph.
+    """
     settings = get_settings()
     store = SnapshotStore(settings.data_dir / "snapshots")
-    _tables("admin1")  # fails clearly when the warehouse has not been built
-    payload = build_payload(_db(), store, settings.data_dir / "bundles")
+    _tables("admin1")  # Zimbabwe is required: fails clearly when it has not been built
+    built = [c for c in COUNTRIES.values() if _db(c).exists()]
+    payload = merge([build_payload(_db(c), store, settings.data_dir / "bundles", c) for c in built])
+    typer.echo("countries     " + ", ".join(c.name for c in built))
     with _driver() as driver:
         try:
             driver.verify_connectivity()
@@ -425,7 +449,8 @@ def index() -> None:
 def mcp() -> None:
     """Serve the Maguta lookup tools over MCP (stdio), for any MCP client."""
     with _driver() as driver:
-        build_server(Lookups(driver, get_settings().neo4j_database), _report_index()).run("stdio")
+        lookups = Lookups(driver, get_settings().neo4j_database)
+        build_server(lookups, _report_index(), home=_country(None)).run("stdio")
 
 
 def _status(answer: Answer) -> str:
@@ -461,7 +486,9 @@ def ask(
     observe.configure(get_settings())
     with _driver() as driver:
         lookups = Lookups(driver, get_settings().neo4j_database)
-        asker = Asker(build_server(lookups, _report_index()), model, lookups.place_names)
+        home = _country(None)
+        server = build_server(lookups, _report_index(), home=home)
+        asker = Asker(server, model, lookups.place_names, home)
         asked = asker.ask(question, plan=plan)
     observe.flush()
     answer, steps = asked.answer, asked.steps
@@ -524,17 +551,31 @@ BENCH_RUNS = {
     "ablation-v1": "gpt-4.1-mini (2025-04-14), temperature 0, after the red team PR #26: "
     "K full and K without graph traversal, planner or verifier",
 }
+# Run labels of the Malawi bench (same tags, other runs)
+BENCH_RUNS_MWI = {
+    "chat-mini-r1": "gpt-4.1-mini (2025-04-14), temperature 0, K in one step, before "
+    "graph_query replies carried the stored record of each figure they cite",
+    "chat-mini": "gpt-4.1-mini (2025-04-14), temperature 0, K in one step",
+}
 
 
 @bench_app.command("generate")
-def bench_generate(out: Annotated[Path, typer.Option(help="Bench file.")] = BENCH_FILE) -> None:
-    """Fill the question templates from the graph and the stored reports."""
+def bench_generate(
+    out: Annotated[Path | None, typer.Option(help="Bench file (default: the country's).")] = None,
+    country_code: CountryOption = None,
+) -> None:
+    """Fill the question templates from one country's graph and its stored reports."""
     settings = get_settings()
-    store = SnapshotStore(settings.data_dir / "snapshots")
-    frames, _ = _tables("admin1", "admin2")
-    items, _ = build_passages(store, frames["admin1"], frames["admin2"])
+    c = _country(country_code)
+    reports: list[dict[str, Any]] = []
+    if c == ZIMBABWE:  # only Zimbabwe's FEWS NET reports are indexed so far
+        store = SnapshotStore(settings.data_dir / "snapshots")
+        frames, _ = _tables("admin1", "admin2")
+        items, _ = build_passages(store, frames["admin1"], frames["admin2"])
+        reports = magutabench.recent_reports(items)
     with _driver() as driver:
-        bench = magutabench.generate(driver, magutabench.recent_reports(items))
+        bench = magutabench.generate(driver, reports, country=c)
+    out = out or BENCH_FILE.with_name(f"{bench.stem}.json")
     bench.write(out)
     counts = ", ".join(f"{k} {v}" for k, v in bench.to_json()["counts"].items())
     typer.echo(f"{len(bench.questions)} questions ({counts}) over {len(bench.snapshots)} snapshots")
@@ -596,7 +637,7 @@ def bench_run(  # noqa: PLR0917 - one parameter per command line option
     bench = magutabench.read_bench(bench_file)
     questions = [q for q in bench.questions if slice_ in (None, q.slice)][:limit]
     with _driver() as driver:
-        live = magutabench.graph_snapshots(driver)
+        live = magutabench.graph_snapshots(driver, bench.country)
         if live != bench.snapshots and not allow_drift:
             typer.secho(
                 "the graph was built from other snapshots than the bench pins; "
@@ -611,7 +652,7 @@ def bench_run(  # noqa: PLR0917 - one parameter per command line option
             typer.secho(str(exc), fg=typer.colors.RED, err=True)
             raise typer.Exit(code=1) from exc
         run_tag = tag or deployment or get_settings().azure_openai_chat_deployment or "default"
-        out = answers_path(BENCH_REPORTS, bench.version, system, run_tag)
+        out = answers_path(BENCH_REPORTS, bench.version, system, run_tag, bench.country)
         done = run_bench(bench, chosen, out, questions, progress=typer.echo)
     asked = [q.id for q in questions]
     correct = sum(bool(done[i]["correct"]) for i in asked if i in done)
@@ -653,7 +694,7 @@ def bench_gate(  # noqa: PLR0917 - one parameter per command line option
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     with _driver() as driver:
-        if magutabench.graph_snapshots(driver) != bench.snapshots:
+        if magutabench.graph_snapshots(driver, bench.country) != bench.snapshots:
             typer.secho("the graph was not built from the bench's snapshots", fg=typer.colors.RED)
             raise typer.Exit(code=1)
         try:
@@ -663,7 +704,7 @@ def bench_gate(  # noqa: PLR0917 - one parameter per command line option
             raise typer.Exit(code=1) from exc
         records = run_bench(bench, chosen, out, questions, progress=typer.echo)
     if measure:
-        measured_gate(gate, records).write(gate_file)
+        measured_gate(gate, records, bench.version).write(gate_file)
         typer.echo(f"baseline {gate.baseline_correct}/{len(questions)} written to {gate_file}")
         return
     verdict = compare_gate(gate, bench, records)
@@ -682,25 +723,26 @@ def bench_report_cmd(
 ) -> None:
     """Compare systems within each run and each system across runs; writes markdown."""
     bench = magutabench.read_bench(bench_file)
-    runs = discover(BENCH_REPORTS, bench.version)
+    runs = discover(BENCH_REPORTS, bench.version, bench.country)
     if not runs:
         typer.secho("no answers yet: run `maguta bench run K`", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
-    major = bench.version.partition(".")[0]
-    order = [t for t in BENCH_RUNS if t in runs] + sorted(t for t in runs if t not in BENCH_RUNS)
+    labels = BENCH_RUNS if bench.country == "ZWE" else BENCH_RUNS_MWI
+    order = [t for t in labels if t in runs] + sorted(t for t in runs if t not in labels)
     for t in order:
-        title = f"`{t}`, {BENCH_RUNS.get(t, t)}"
-        out = BENCH_REPORTS / f"magutabench_v{major}_{t}.md"
+        title = f"`{t}`, {labels.get(t, t)}"
+        out = BENCH_REPORTS / f"{bench.stem}_{t}.md"
         out.write_text(bench_report(bench, runs[t], title), encoding="utf-8", newline="\n")
         typer.echo(f"wrote {out}")
     sections = [
-        compare_runs(bench, s, {t: runs[t][s] for t in order if s in runs[t]}, BENCH_RUNS)
+        compare_runs(bench, s, {t: runs[t][s] for t in order if s in runs[t]}, labels)
         for s in ("K", "B1", "B0")
         if sum(s in runs[t] for t in order) > 1
     ]
     if sections:
-        out = BENCH_REPORTS / f"magutabench_v{major}_runs.md"
-        heading = f"# MagutaBench v{bench.version}: runs compared\n\n"
+        out = BENCH_REPORTS / f"{bench.stem}_runs.md"
+        where = "" if bench.country == "ZWE" else f" ({country(bench.country).name})"
+        heading = f"# MagutaBench v{bench.version}{where}: runs compared\n\n"
         out.write_text(heading + "\n".join(sections), encoding="utf-8", newline="\n")
         typer.echo((heading + "\n".join(sections)).rstrip())
         typer.echo(f"wrote {out}")

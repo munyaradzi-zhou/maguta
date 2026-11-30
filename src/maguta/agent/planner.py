@@ -39,16 +39,18 @@ from maguta.verify.policy import best, decide
 
 MAX_STEPS = 5
 
-PLAN_PROMPT = f"""You plan how to answer a food security question about Zimbabwe with tools
-that look up stored figures: places by name, figures by place (districts, provinces, ZW for
-national), ALPS maize price warnings per market, maize price forecasts with intervals,
+PLAN_PROMPT = f"""You plan how to answer a food security question about Zimbabwe or Malawi
+with tools that look up stored figures: places by name, figures by place (districts,
+provinces, ZW or MW for national), ALPS maize price warnings per market, maize price
+forecasts with intervals,
 districts at an IPC compatible phase, and a read only Cypher graph query over places, markets
 and figures.
 
 Split the question into at most {MAX_STEPS} sub questions that can each be answered with one
 or two lookups. A sub question may use the answers of earlier ones; list those in depends_on.
 A question one lookup can answer gets a single step: one figure for one place, a
-national total (stored under ZW, never a sum of district figures), or one named report.
+national total (stored under ZW or MW, never a sum of district figures), or one named
+report. Keep every sub question to the question's country, and name it in each.
 Prefer one graph query over many lookups when a step joins figures across districts.
 
 Reply with JSON only: {{"steps": [{{"id": "s1", "question": "...", "depends_on": []}}]}}"""

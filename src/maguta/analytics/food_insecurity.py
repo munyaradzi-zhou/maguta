@@ -82,7 +82,9 @@ def exposure(phases: DistrictPhases) -> tuple[int, int, int]:
     return affected, classified, int(phases.unclassified["population"].sum())
 
 
-def phase_results(phases: DistrictPhases, inputs: tuple[str, ...]) -> list[Result]:
+def phase_results(
+    phases: DistrictPhases, inputs: tuple[str, ...], country_pcode: str = "ZW"
+) -> list[Result]:
     """Highest zone phase per district, and the national exposure figure, as Results."""
     method = f"{METHOD}:{phases.scenario}:{phases.reporting_month:%Y-%m}"
     results = [
@@ -104,7 +106,7 @@ def phase_results(phases: DistrictPhases, inputs: tuple[str, ...]) -> list[Resul
             value=float(affected),
             unit=EXPOSURE_UNIT,
             period=phases.period,
-            location="ZW",
+            location=country_pcode,
             method=method,
             inputs=inputs,
         )

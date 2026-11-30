@@ -1,4 +1,4 @@
-# MagutaBench v1.1 results: `chat-miniv2`, gpt-6-sol (2026-09-22), its default temperature (it refuses 0), reasoning on, through the Responses API
+# MagutaBench v1.2 results: `chat-miniv2`, gpt-6-sol (2026-09-22), its default temperature (it refuses 0), reasoning on, through the Responses API
 
 135 questions over 13 pinned snapshots. Scoring rules: `maguta.eval.score`.
 
@@ -34,11 +34,12 @@ K outcomes: pass 125, refuse 5, repair 5.
 
 - B0 cites nothing, so it cannot score on the report slice by construction.
 - Scoring is rule based (`maguta.eval.score`): a decline is read from wording, and a set answer from the district names it mentions. Each verdict records its reason in the answer files.
-- Hand check: 27 questions sampled; recomputed from the raw snapshots, 27 of 27 agree (`eval/benchmark/hand_check_v1.md`).
+- Hand check: 27 questions sampled and recomputed from the raw snapshots; result in `eval/benchmark/hand_check_v1.md`.
 
 ## Bench changelog
 
 - 1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures.
+- 1.2 (2026-11-30): trap-004 asked for the phase of Lilongwe district as a place Maguta does not cover; Malawi was added, so Lilongwe is covered. The place is now Windhoek. Stored answers to trap-004 were given to the Lilongwe question; scored against the new gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which only sentences naming the place had been checked for (31 to 30 of 135).
 
 ## Scoring changelog
 

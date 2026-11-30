@@ -29,7 +29,7 @@ from typing import Any
 from prov.model import ProvDocument
 from pydantic import BaseModel, ConfigDict
 
-from maguta.analytics.registry import run_analysis
+from maguta.analytics.registry import run_analysis, run_country
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotStore
 from maguta.warehouse import build_warehouse, lineage_pins
@@ -191,7 +191,7 @@ def replay(path: Path, store: SnapshotStore, workdir: Path) -> ReplayReport:
     """Rebuild the warehouse from the bundle's snapshots, rerun the analysis, compare ids."""
     run = read_bundle(path)
     db = workdir / f"replay-{run.run_id}.duckdb"
-    build_warehouse(store, db, pins=run.pins)
+    build_warehouse(store, db, pins=run.pins, country=run_country(run.params))
     recorded = {r.output_id for r in run.results}
     reproduced = {r.output_id for r in run_analysis(run.analysis, run.params, db)}
     return ReplayReport(

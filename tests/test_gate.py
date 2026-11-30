@@ -84,8 +84,11 @@ def test_missing_answers_and_changed_rules_fail() -> None:
 
 def test_measure_writes_the_baseline_and_round_trips(tmp_path: Path) -> None:
     gate = _gate(baseline={})
+    gate.rules_version = "0.9"  # measured under older rules
     wrong = gate.questions[3]
-    measured(gate, _records(gate, wrong=(wrong,)))
+    measured(gate, _records(gate, wrong=(wrong,)), "9.9")
+    assert gate.rules_version == rules_version()
+    assert gate.bench_version == "9.9"
     assert gate.baseline_correct == len(gate.questions) - 1
     assert gate.measured_at
     assert gate.tokens == 10 * len(gate.questions)

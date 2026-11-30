@@ -10,34 +10,56 @@ Run over stdio with ``maguta mcp``.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
+from maguta.country import COUNTRIES, ZIMBABWE, Country
 from maguta.knowledge.query import ReadOnlyCypherError
 from maguta.knowledge.reports import ReportIndex
 from maguta.tools.lookups import Lookups
 from maguta.verify.injection import instruction_like
 
 INSTRUCTIONS = (
-    "Food security figures for Zimbabwe. Every number is a Result with an output_id: quote "
+    "Food security figures for Zimbabwe and Malawi. Every number is a Result with an "
+    "output_id: quote "
     "the value with its unit, period and output_id, and never state a figure no tool "
     "returned. Resolve names with find_place first; figures are keyed by OCHA P-code."
 )
 MIN_PASSAGES = 3  # one passage is too narrow to judge relevance or recency from
-COUNTRY_PCODE_LEN = 2  # ZW: every report is about the country, so it filters nothing
+COUNTRY_PCODE_LEN = 2  # ZW, MW: every report is about the country, so it filters nothing
+COUNTRY_CODES = tuple(c.pcode for c in COUNTRIES.values())
 _READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 
 log = logging.getLogger(__name__)
+OUTPUT_ID = re.compile(r"res_[0-9a-f]{16}")
+
+
+def _is_output_id(value: Any) -> bool:
+    return isinstance(value, str) and OUTPUT_ID.fullmatch(value) is not None
 
 
 def build_server(
-    lookups: Lookups, reports: ReportIndex | None = None, *, traversal: bool = True
+    lookups: Lookups,
+    reports: ReportIndex | None = None,
+    *,
+    traversal: bool = True,
+    home: Country = ZIMBABWE,
 ) -> MCPServer:
-    """The tools; ``traversal=False`` leaves out graph_query (the "K without graph" ablation)."""
-    server: MCPServer = MCPServer(name="maguta", instructions=INSTRUCTIONS)
+    """The tools; ``traversal=False`` leaves out graph_query (the "K without graph" ablation).
+
+    ``home`` is the country a list tool keeps when the caller names none.
+    """
+    server: MCPServer = MCPServer(
+        name="maguta", instructions=INSTRUCTIONS + f" The home country is {home.name}."
+    )
+
+    def keep(country: str | None) -> str:
+        code = (country or home.pcode).strip().upper()
+        return code if code in COUNTRY_CODES else home.pcode
 
     @server.tool(annotations=_READ_ONLY)
     def find_place(name: str) -> list[dict[str, Any]]:
@@ -49,11 +71,11 @@ def build_server(
 
     @server.tool(annotations=_READ_ONLY)
     def get_figures(pcode: str, indicator: str | None = None) -> dict[str, Any]:
-        """All figures about one place, by OCHA P-code (ZW for national, e.g. ZW1601), with sources.
+        """All figures about one place, by OCHA P-code (e.g. ZW1601; ZW, MW national), with sources.
 
         indicator filters by key prefix. Keys held: 'alps.<product>' (price warning, PEW),
         'rainfall.season_to_date_pct_of_average', 'fews_net.max_zone_phase.cs|ml1|ml2'
-        (highest zone phase in a district) and, for ZW only,
+        (highest zone phase in a district) and, for a country (ZW, MW) only,
         'population.in_districts_with_phase3plus_zone.cs|ml1|ml2'. When nothing matches,
         the reply lists the indicators the place does have.
         FEWS NET scenarios: cs is the current situation (the analysis month), ml1 the near
@@ -67,22 +89,30 @@ def build_server(
         return {"figures": [], "available_indicators": lookups.indicators(pcode)}
 
     @server.tool(annotations=_READ_ONLY)
-    def price_alerts(product: str = "maize_grain") -> list[dict[str, Any]]:
-        """Latest ALPS price warning per market (value is PEW; category Normal to Crisis)."""
-        return lookups.price_alerts(product)
+    def price_alerts(
+        product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Latest ALPS price warning per market (value is PEW; category Normal to Crisis).
+
+        country: 'ZW' (Zimbabwe) or 'MW' (Malawi); omitted, the home country.
+        """
+        return lookups.price_alerts(product, keep(country))
 
     @server.tool(annotations=_READ_ONLY)
-    def forecast_price(product: str = "maize_grain", pcode: str | None = None) -> dict[str, Any]:
+    def forecast_price(
+        product: str = "maize_grain", pcode: str | None = None, country: str | None = None
+    ) -> dict[str, Any]:
         """Retail price forecasts 1 to 3 months ahead (USD/kg) with conformal intervals.
 
         product: e.g. 'maize grain' or 'maize meal'. pcode keeps one place (a province keeps
-        its districts; ZW the national averages). Indicators: 'forecast.<product>.h<h>' is
+        its districts; ZW or MW the national averages); country applies when pcode is
+        omitted ('ZW' or 'MW'; omitted, the home country). Indicators: 'forecast.<product>.h<h>' is
         the point forecast for h months after the newest observed month; '.lo80'/'.hi80' and
         '.lo95'/'.hi95' are the bounds of its 80% and 95% intervals, each its own figure to
         cite. The method names the model (naive, seasonal_naive or lightgbm, chosen per
         horizon by backtest). These are model forecasts, not observed prices.
         """
-        rows = lookups.forecasts(product, pcode)
+        rows = lookups.forecasts(product, pcode, keep(country))
         return {
             "forecasts": rows,
             "note": "Indicative model forecasts; backtest and model card in "
@@ -90,7 +120,9 @@ def build_server(
         }
 
     @server.tool(annotations=_READ_ONLY)
-    def districts_at_phase(min_phase: int = 3, scenario: str = "CS") -> list[dict[str, Any]]:
+    def districts_at_phase(
+        min_phase: int = 3, scenario: str = "CS", country: str | None = None
+    ) -> list[dict[str, Any]]:
         """Districts with a livelihood zone at or above an IPC compatible phase.
 
         scenario: CS (current), ML1 (near term projection) or ML2 (medium term projection).
@@ -98,8 +130,9 @@ def build_server(
         term projection (the next four months) and ml2 the medium term projection (the four
         months after that). Each figure has period_start and period_end: use the figure
         whose period is the one the question names.
+        country: 'ZW' (Zimbabwe) or 'MW' (Malawi); omitted, the home country.
         """
-        return lookups.districts_at_phase(min_phase, scenario)
+        return lookups.districts_at_phase(min_phase, scenario, keep(country))
 
     if traversal:
 
@@ -113,19 +146,29 @@ def build_server(
                 -[:ABOUT]->(:District|:Province|:Country)   also :Place on every place
               (:Result)-[:AT_MARKET]->(:Market {fnid, name})-[:LOCATED_IN]->(:Place)
               (:Run)-[:PRODUCED]->(:Result)-[:DERIVED_FROM]->(:Snapshot {source_id})
-            Example, districts at phase 3+ with rainfall under 75% of average:
+            The graph holds two countries, Zimbabwe (ZW) and Malawi (MW). P-codes and
+            market fnids start with the country code: filter on it to keep one country.
+            Example, Zimbabwe districts at phase 3+ with rainfall under 75% of average:
               MATCH (p:Result {indicator: 'fews_net.max_zone_phase.cs'})-[:ABOUT]->(d:District)
               MATCH (r:Result {indicator: 'rainfall.season_to_date_pct_of_average'})-[:ABOUT]->(d)
-              WHERE p.value >= 3 AND r.value < 75
+              WHERE d.pcode STARTS WITH 'ZW' AND p.value >= 3 AND r.value < 75
               RETURN d.name, p.value, p.output_id, r.value, r.output_id
-            Return output_id with every value so the answer can cite it.
+            Periods differ by indicator: a rainfall figure covers the season to date, from
+            the country's season start (1 October in Zimbabwe, 1 November in Malawi), so do
+            not filter it by a phase's period. No rows usually means a filter is wrong (a
+            period, a name): check the filters before answering that none exist.
+            Return output_id with every value so the answer can cite it. The reply also
+            lists the stored record (period, place, country) of every figure the rows cite.
             Writes and procedure calls are refused; at most 200 rows are returned.
             """
             try:
                 rows, truncated = lookups.query(cypher, params)
             except ReadOnlyCypherError as exc:
                 return {"error": str(exc)}
-            return {"rows": rows, "truncated": truncated}
+            # the stored record of each cited figure, so a claim is checked against the
+            # figure's own period and place, not only the columns the query returned
+            cited = sorted({v for row in rows for v in row.values() if _is_output_id(v)})
+            return {"rows": rows, "truncated": truncated, "figures": lookups.stored(cited)}
 
     if reports is not None:
 
@@ -137,10 +180,12 @@ def build_server(
             limit: int = 5,
             month: str | None = None,
         ) -> list[dict[str, Any]]:
-            """Search FEWS NET Zimbabwe reports for passages (hybrid: meaning and keywords).
+            """Search FEWS NET reports on Zimbabwe for passages (hybrid: meaning and keywords).
+
+            Only Zimbabwe reports are indexed so far: none on Malawi.
 
             pcode keeps passages naming that place (a district also matches its province;
-            ZW, the whole country, keeps all);
+            a country code keeps all);
             since (YYYY-MM-DD) keeps reports from that month on. Each passage has a
             passage_id to cite like an output_id, its report title, url, month and section.
             Quote report wording exactly, in double quotes; attribute it to FEWS NET and

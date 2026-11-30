@@ -9,6 +9,8 @@ the warehouse. Every number in the graph is a ``Result`` node keyed by its ``out
     (:Run)-[:PRODUCED]->(:Result)-[:DERIVED_FROM]->(:Snapshot)<-[:USED]-(:Run)
 
 Places also carry the label ``Place`` so lookups can match any admin level by P-code.
+Every covered country lives in the one graph: P-codes and FEWS NET market ids carry the
+country code, so they never collide, and each Run records the country it is about.
 """
 
 from __future__ import annotations
@@ -23,13 +25,13 @@ import pandas as pd
 from neo4j import Driver
 
 from maguta.analytics import alps, rainfall
-from maguta.analytics.alps import COUNTRY_PCODE, NATIONAL_FNIDS
+from maguta.analytics.registry import run_country
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotStore
+from maguta.country import MALAWI, NATIONAL_MARKETS, ZIMBABWE, Country
 from maguta.provenance.bundle import AnalysisRun, capture, write_bundle
 from maguta.warehouse import read_tables
 
-COUNTRY_NAME = "Zimbabwe"
 LABELS = frozenset(
     {"Place", "Country", "Province", "District", "Market", "Result", "Run", "Snapshot"}
 )
@@ -47,6 +49,17 @@ DEFAULT_RUNS: tuple[tuple[str, dict[str, str]], ...] = (
     ("forecast", {"product": "Maize Grain (White)", "unit": "kg"}),
     ("forecast", {"product": "Maize Meal", "unit": "kg"}),
 )
+
+
+def country_runs(c: Country) -> tuple[tuple[str, dict[str, str]], ...]:
+    """The runs for one country. Zimbabwe's carry no country parameter, so the run and
+    figure ids recorded before Malawi was added stay the same."""
+    if c == ZIMBABWE:
+        return DEFAULT_RUNS
+    runs = DEFAULT_RUNS
+    if c == MALAWI:  # FEWS NET publishes no maize meal series for Malawi
+        runs = tuple(r for r in runs if r[1].get("product") != "Maize Meal")
+    return tuple((name, {**params, "country": c.iso3}) for name, params in runs)
 
 
 from maguta.forecast.results import METHOD as FORECAST_METHOD  # noqa: E402
@@ -89,7 +102,7 @@ def fewsnet_markets(prices: pd.DataFrame) -> pd.DataFrame:
         .sort_values("fnid")
         .reset_index(drop=True)
     )
-    markets.loc[markets["fnid"].isin(NATIONAL_FNIDS), "admin2_pcode"] = None
+    markets.loc[markets["fnid"].isin(list(NATIONAL_MARKETS)), "admin2_pcode"] = None
     return markets
 
 
@@ -97,18 +110,19 @@ def graph_payload(
     runs: Sequence[tuple[AnalysisRun, Path]],
     tables: Mapping[str, pd.DataFrame],
     store: SnapshotStore,
+    country: Country = ZIMBABWE,
 ) -> GraphPayload:
-    """Build every node and relationship from analysis runs and warehouse tables.
+    """Build every node and relationship of one country from its runs and warehouse tables.
 
     ``tables`` needs ``admin1``, ``admin2`` and ``fewsnet_prices``; each run comes with the
     path of the bundle that records it.
     """
     p = GraphPayload()
     admin1, admin2 = tables["admin1"], tables["admin2"]
-    p.nodes["Country"] = [{"pcode": COUNTRY_PCODE, "name": COUNTRY_NAME}]
+    p.nodes["Country"] = [{"pcode": country.pcode, "name": country.name, "iso3": country.iso3}]
     p.nodes["Province"] = [{"pcode": r["pcode"], "name": r["name"]} for r in _rows(admin1)]
     p.nodes["District"] = [{"pcode": r["pcode"], "name": r["name"]} for r in _rows(admin2)]
-    part_of = [{"from": r["pcode"], "to": COUNTRY_PCODE} for r in _rows(admin1)]
+    part_of = [{"from": r["pcode"], "to": country.pcode} for r in _rows(admin1)]
     part_of += [{"from": r["pcode"], "to": r["admin1_pcode"]} for r in _rows(admin2)]
     p.rels["PART_OF"] = part_of
 
@@ -118,7 +132,7 @@ def graph_payload(
         for r in _rows(markets)
     ]
     p.rels["LOCATED_IN"] = [
-        {"from": r["fnid"], "to": r["admin2_pcode"] or COUNTRY_PCODE} for r in _rows(markets)
+        {"from": r["fnid"], "to": r["admin2_pcode"] or country.pcode} for r in _rows(markets)
     ]
 
     snapshot_ids = sorted({s for run, _ in runs for s in run.pins.values()})
@@ -133,6 +147,7 @@ def graph_payload(
             {
                 "run_id": run.run_id,
                 "analysis": run.analysis,
+                "country": run_country(run.params).iso3,
                 "params": json.dumps(run.params, sort_keys=True),
                 "bundle": bundle.as_posix(),
                 "maguta_version": run.maguta_version,
@@ -203,11 +218,31 @@ def capture_runs(
     return captured
 
 
-def build_payload(db_path: Path, store: SnapshotStore, bundle_dir: Path) -> GraphPayload:
-    """Bundles for the default runs, then the payload built from them and the warehouse."""
-    runs = capture_runs(db_path, store, bundle_dir)
+def build_payload(
+    db_path: Path, store: SnapshotStore, bundle_dir: Path, country: Country = ZIMBABWE
+) -> GraphPayload:
+    """Bundles for one country's runs, then the payload built from them and its warehouse."""
+    runs = capture_runs(db_path, store, bundle_dir, country_runs(country))
     tables, _ = read_tables(db_path, "admin1", "admin2", "fewsnet_prices")
-    return graph_payload(runs, tables, store)
+    return graph_payload(runs, tables, store, country)
+
+
+def merge(payloads: Sequence[GraphPayload]) -> GraphPayload:
+    """One payload from several countries'. Snapshots shared between countries (FAOSTAT
+    files cover every country) appear once."""
+    merged = GraphPayload()
+    for p in payloads:
+        for label, rows in p.nodes.items():
+            merged.nodes.setdefault(label, []).extend(rows)
+        for rel, rows in p.rels.items():
+            merged.rels.setdefault(rel, []).extend(rows)
+    for label, key in _KEYS.items():
+        unique = {row[key]: row for row in merged.nodes.get(label, [])}
+        if label in merged.nodes:
+            merged.nodes[label] = list(unique.values())
+    for rel, rows in merged.rels.items():
+        merged.rels[rel] = list({(r["from"], r["to"]): r for r in rows}.values())
+    return merged
 
 
 # ---------- loading ----------

@@ -72,13 +72,13 @@ flowchart LR
 
 Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark with gold answers computed from a pinned data snapshot. Version 1 has 135 questions: lookups, computations, multi hop questions, traps (missing data, stale data, false premise, out of scope, pressure to guess) and report grounded questions. French and Portuguese questions come in version 2.
 
-Results (bench 1.1, scoring rules 1.2; reports in [eval/reports/](eval/reports/), runs compared in [magutabench_v1_runs.md](eval/reports/magutabench_v1_runs.md)):
+Results (bench 1.2, scoring rules 1.3; reports in [eval/reports/](eval/reports/), runs compared in [magutabench_v1_runs.md](eval/reports/magutabench_v1_runs.md)):
 
 | System | gpt-4.1-mini | gpt-6-sol |
 |---|---|---|
 | **K full** | **81%** | **97%** |
 | B1, retrieval augmented generation | 62% | 69% |
-| B0, the model alone | 23% | 21% |
+| B0, the model alone | 22% | 21% |
 
 | Slice | n | K, gpt-4.1-mini | K, gpt-6-sol | B1, gpt-6-sol |
 |---|---|---|---|---|
@@ -90,7 +90,7 @@ Results (bench 1.1, scoring rules 1.2; reports in [eval/reports/](eval/reports/)
 
 K is ahead of both baselines with either model (McNemar against B1: p = 2.4e-05 on gpt-4.1-mini, 4.1e-10 on gpt-6-sol). What the comparison across models shows:
 
-- **A stronger model helps most where it has tools to reason with.** K went from 81% to 97% (p = 2e-05), almost all of it on multi hop questions (37% to 97%), where the model must plan graph queries across districts. B1 gained 7 points (p = 0.004). B0 gained nothing (23% to 21%, p = 0.7): gpt-6-sol declines more often instead of guessing, but a model with no data still cannot answer.
+- **A stronger model helps most where it has tools to reason with.** K went from 81% to 97% (p = 2e-05), almost all of it on multi hop questions (37% to 97%), where the model must plan graph queries across districts. B1 gained 7 points (p = 0.004). B0 gained nothing (22% to 21%, p = 0.7): gpt-6-sol declines more often instead of guessing, but a model with no data still cannot answer.
 - **The verifier matters most for the weaker model.** On gpt-4.1-mini, K declined or corrected every trap question while B1 answered half of them with invented content.
 - **Fixes found by the benchmark come first.** The first K run on gpt-4.1-mini scored 73%. After fixing the faults that run exposed (a place check that only knew returned figures, a planner splitting national totals, unclear projection periods, product names in the wrong order, no month filter on report search), the same model scored 81% (p = 0.023).
 
@@ -216,6 +216,26 @@ The freshness gate gives each source a maximum age (prices and ALPS 3 months, ra
 ### Report search
 
 FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored as snapshots like every other source, then split into passages (whole paragraphs within one section, about 180 words) that keep their report, month, section and the places they name. `maguta index` embeds them with Azure OpenAI `text-embedding-3-large` (1,024 dimensions) and indexes them in Qdrant with a sparse BM25 vector as well; `search_reports` fuses the two rankings with reciprocal rank fusion and can filter by place (a district also matches its province) and month. Passages are cited by `psg_` id, and the verifier refuses any quotation that is not word for word in a passage a tool returned. Report text is FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); Maguta is not endorsed by FEWS NET.
+
+### Two countries
+
+Maguta covers Zimbabwe and Malawi. Everything specific to a country (its P-code prefix, FAO area, bounding box, currencies, rainy season, FEWS NET national markets) lives in one registry, [`maguta.country`](src/maguta/country.py), so the pipeline has no country branches. Each country has its own warehouse (`maguta build --country MWI`), and both go into the one knowledge graph: P-codes and FEWS NET market ids start with the country code, so they never collide, and every analysis run records its country.
+
+- **Zimbabwe's figures did not move.** Its runs carry no country parameter, so the graph rebuilt with Malawi holds every one of Zimbabwe's 573 figure ids, 7 runs and 13 snapshots unchanged; Malawi adds 596 figures, 6 runs and 10 snapshots (FAOSTAT snapshots are shared).
+- **Malawi's rainy season starts in November**, so its season to date rainfall runs from 1 November; FEWS NET publishes no maize meal series for Malawi, so there is no maize meal forecast.
+- **The home country.** A deployment has one (`MAGUTA_COUNTRY`, Zimbabwe by default). A question that names no country, and no place elsewhere, is about the home country; the list tools (`price_alerts`, `districts_at_phase`, `forecast_price`) keep to it unless asked for the other, and every figure carries its country code. The verifier counts a district's country as a place its figure is about, so "in Malawi, Balaka is in Phase 3" verifies and "in Zimbabwe, Balaka ..." does not.
+- **Reports**: only Zimbabwe's FEWS NET reports are indexed so far.
+
+**Malawi benchmark** (30 November 2026; [report](eval/reports/magutabench_mwi_v1_chat-mini.md)). `maguta bench generate --country MWI` fills the same templates from Malawi's figures, naming Malawi in every question that would otherwise default to the home country: 123 questions, no report slice. An independent recomputation from the raw snapshots ([hand_check_mwi_v1.md](eval/benchmark/hand_check_mwi_v1.md)) agrees with 112 of 112 gold answers it covers. Single step K on gpt-4.1-mini:
+
+| Run | All | Lookup | Computation | Multi hop | Trap |
+|---|---|---|---|---|---|
+| First run | 86% | 83% | 100% | 0% | 96% |
+| After the fixes it found | **89%** | 83% | 96% | 40% | 100% |
+
+- **The first run found two verifier gaps that Zimbabwe had hidden.** `graph_query` rows carry only the columns a query returns, so an answer naming the country or the year ("in Malawi, for October 2026") had nothing to check them against and was refused. The tool now attaches the stored record (period, place, country) of every figure its rows cite. Zimbabwe answers rarely name the country, so its benchmark never showed this.
+- **What still fails.** Lookups that take the near term projection (October to January) for the medium term one (February to May), which Zimbabwe answers do too; and multi hop answers that filter the rainfall figure by the phase's period and conclude no district qualifies. A line in the `graph_query` description about rainfall periods was added after this run; it fixes the questions traced by hand, and is not counted in the 89%, which a new set of questions would have to measure.
+- **Zimbabwe is unchanged by any of this**: the evaluation gate passes at 25 of 30 (baseline 24) on the two country graph.
 
 ### Price forecasts
 

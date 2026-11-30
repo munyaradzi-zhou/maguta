@@ -18,6 +18,7 @@ EXAMPLES = (
     "Which districts are in IPC Phase 3 or worse in the current situation?",
     "What is the national maize grain price forecast for the next three months?",
     "Which districts had less than 75% of normal rainfall last month?",
+    "Which districts in Malawi are in IPC Phase 3 or worse in the current situation?",
 )
 
 PAGE_CSS = """
@@ -151,9 +152,9 @@ def page(info: dict[str, Any], max_chars: int, has_brief: bool) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maguta: ask about food security in Zimbabwe</title>
+<title>Maguta: ask about food security in Zimbabwe and Malawi</title>
 <meta name="description"
-  content="Answers on food security in Zimbabwe where every number traces to its data.">
+  content="Answers on food security in Zimbabwe and Malawi where every number traces to its data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="{FONTS}">
 <style>{CSS}{PAGE_CSS}</style>
@@ -162,7 +163,7 @@ def page(info: dict[str, Any], max_chars: int, has_brief: bool) -> str:
 <main>
 <header>
 {logo_svg()}
-<p class="label">Food security intelligence for Zimbabwe</p>
+<p class="label">Food security intelligence for Zimbabwe and Malawi</p>
 <h1>Ask, and see where <em>every number</em> comes from</h1>
 <p class="lede">Maguta answers from FEWS NET, IPC, WFP prices and CHIRPS rainfall. Each figure
 in an answer opens its lineage: the dataset, period, place, method and provenance bundle.

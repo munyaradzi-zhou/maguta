@@ -25,6 +25,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
 
 from maguta import observe
+from maguta.country import ZIMBABWE, Country
 from maguta.verify.ledger import OUTPUT_ID_RE, Entailer, Ledger, build_ledger
 from maguta.verify.policy import Outcome, Verdict, best, decide
 
@@ -33,9 +34,14 @@ MAX_REPAIRS = 1
 MAX_EMPTY_REPLIES = 1  # an empty reply is asked again once, then refused
 EMPTY_REPLY_NUDGE = "Your last reply was empty. Call a tool, or answer the question."
 MAX_TOOL_CALLS = 12  # per answer; a lookup needing more should be a planned question
-SYSTEM_PROMPT = """You answer questions about food security in Zimbabwe using Maguta's tools.
+SYSTEM_PROMPT = """You answer questions about food security in Zimbabwe and Malawi using
+Maguta's tools.
 Maguta is this system (not a place or a market). Its prices are in US dollars per
 kilogram (USD/kg); it holds no other currency or unit.
+A question that names no country, and no place outside {home}, is about {home} only:
+give no figures for another country unless the question asks for it. Keep to
+the question's country: pass country ('ZW' or 'MW') to the list tools, and in
+graph_query filter P-codes or market fnids on its code (d.pcode STARTS WITH 'MW').
 
 Rules:
 - Use the tools for every fact. Resolve place names with find_place first.
@@ -47,9 +53,11 @@ Rules:
   with the tools first. If the data contradict it, say so in the first sentence, with the
   figures; if the data cannot confirm it, say that, and do not explain it as if it were true.
 - For ALPS price warnings, mention when a market's reading is months behind the newest.
-- National totals are held under place ZW; prefer one national figure to many district
+- National totals are held under the country's P-code (ZW for Zimbabwe, MW for Malawi);
+  prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
-- search_reports returns FEWS NET report passages, each with a passage_id: cite it in
+- search_reports returns FEWS NET report passages on Zimbabwe (none on Malawi yet), each
+  with a passage_id: cite it in
   square brackets like an output_id. Quote report wording only exactly, in double quotes,
   and say it is FEWS NET's assessment, naming the report and its month. A passage
   describes the time of its report: never present an older report as current.
@@ -227,10 +235,12 @@ class LookupAgent:
         places: Sequence[str] = (),
         *,
         verify: bool = True,
+        home: Country = ZIMBABWE,
     ) -> None:
         self._server = server
         self.verify = verify  # False: the "K without verifier" ablation, every draft passes
         self.places = tuple(places)
+        self.home = home  # the country a question naming none is about
         self._model = model
         self._tools = openai_tools(server)
         self.as_of = as_of
@@ -243,7 +253,8 @@ class LookupAgent:
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
         """Answer ``question``; ``context`` holds verified answers it may build on."""
-        messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        prompt = SYSTEM_PROMPT.format(home=self.home.name)
+        messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
         if context:
             known = "\n".join(f"- {a.question}\n  {a.text}" for a in context)
             messages.append(

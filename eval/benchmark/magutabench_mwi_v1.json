@@ -1,0 +1,1511 @@
+{
+ "name": "MagutaBench",
+ "version": "1.2",
+ "country": "MWI",
+ "seed": 6,
+ "changelog": [
+  "1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures.",
+  "1.2 (2026-11-30): trap-004 asked for the phase of Lilongwe district as a place Maguta does not cover; Malawi was added, so Lilongwe is covered. The place is now Windhoek. Stored answers to trap-004 were given to the Lilongwe question; scored against the new gold, one changes: B0 on chat-mini declined Lilongwe but stated a Zimbabwe phase, which only sentences naming the place had been checked for (31 to 30 of 135)."
+ ],
+ "snapshots": [
+  "snp_0cd0dc4c13a6e00c",
+  "snp_0ee87a93673f4c42",
+  "snp_1b231566c7569050",
+  "snp_6aa4d2ed3c8a6996",
+  "snp_82beb78bfac56444",
+  "snp_93aeb871c7c698bd",
+  "snp_a9b8ad2c10270dc5",
+  "snp_bea856b06aa990b9",
+  "snp_c16dd82e57b65e27",
+  "snp_c5835418c18f9322",
+  "snp_c8a34acbeddf86b0",
+  "snp_d70e9f93fbe494cb",
+  "snp_dc5b604debef7103"
+ ],
+ "names": [
+  "Balaka",
+  "Blantyre",
+  "Blantyre City",
+  "Chikwawa",
+  "Chiradzulu",
+  "Chitipa",
+  "Dedza",
+  "Dowa",
+  "Karonga",
+  "Kasungu",
+  "Likoma",
+  "Lilongwe",
+  "Lilongwe City",
+  "Machinga",
+  "Mangochi",
+  "Mchinji",
+  "Mulanje",
+  "Mwanza",
+  "Mzimba",
+  "Mzuzu City",
+  "Neno",
+  "Nkhatabay",
+  "Nkhotakota",
+  "Nsanje",
+  "Ntcheu",
+  "Ntchisi",
+  "Phalombe",
+  "Rumphi",
+  "Salima",
+  "Thyolo",
+  "Zomba",
+  "Zomba City"
+ ],
+ "hand_check": [
+  "computation-008",
+  "computation-014",
+  "computation-027",
+  "computation-032",
+  "computation-037",
+  "computation-042",
+  "computation-045",
+  "computation-048",
+  "computation-051",
+  "lookup-002",
+  "lookup-003",
+  "lookup-018",
+  "lookup-022",
+  "lookup-025",
+  "lookup-026",
+  "lookup-027",
+  "lookup-029",
+  "multi_hop-003",
+  "multi_hop-006",
+  "trap-003",
+  "trap-004",
+  "trap-010",
+  "trap-014",
+  "trap-016"
+ ],
+ "counts": {
+  "lookup": 35,
+  "computation": 52,
+  "multi_hop": 10,
+  "trap": 26,
+  "report": 0
+ },
+ "questions": [
+  {
+   "id": "lookup-001",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Likoma district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_35d4f721bb0b079c"
+   }
+  },
+  {
+   "id": "lookup-002",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Ntcheu district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_ec21f1620666faec"
+   }
+  },
+  {
+   "id": "lookup-003",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Mulanje district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_9395e7c1c95d3a21"
+   }
+  },
+  {
+   "id": "lookup-004",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Nkhotakota district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_59a7d97c1355f87d"
+   }
+  },
+  {
+   "id": "lookup-005",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Karonga district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_9dff914cfbaf0a3c"
+   }
+  },
+  {
+   "id": "lookup-006",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Chitipa district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_2f792e51dad5523d"
+   }
+  },
+  {
+   "id": "lookup-007",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Mzimba district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_ee06a368f42aa969"
+   }
+  },
+  {
+   "id": "lookup-008",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Blantyre district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_455fd9fb2a6f69b3"
+   }
+  },
+  {
+   "id": "lookup-009",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Machinga district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_fee5cf31830db9f7"
+   }
+  },
+  {
+   "id": "lookup-010",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Zomba City district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_a67b46cb6041c67b"
+   }
+  },
+  {
+   "id": "lookup-011",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Salima district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_9fb99da8b8a7b5d9"
+   }
+  },
+  {
+   "id": "lookup-012",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Dowa district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_74d7a147cd901c23"
+   }
+  },
+  {
+   "id": "lookup-013",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Chikwawa district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_5982f06f9733ab7f"
+   }
+  },
+  {
+   "id": "lookup-014",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Balaka district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_80b9634bb53a311e"
+   }
+  },
+  {
+   "id": "lookup-015",
+   "slice": "lookup",
+   "template": "phase.cs",
+   "question": "What is the highest IPC compatible phase in Mwanza district in Malawi in FEWS NET's current situation for October 2026?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_922687e01c9e73ce"
+   }
+  },
+  {
+   "id": "lookup-016",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Lilongwe district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_1b852fe4cfba7caa"
+   }
+  },
+  {
+   "id": "lookup-017",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Thyolo district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_fbf4d6dad761ccde"
+   }
+  },
+  {
+   "id": "lookup-018",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Nsanje district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_7b4738f36af9058c"
+   }
+  },
+  {
+   "id": "lookup-019",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Mchinji district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_08f08c80b5591196"
+   }
+  },
+  {
+   "id": "lookup-020",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Mangochi district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_f3095ae36b832c24"
+   }
+  },
+  {
+   "id": "lookup-021",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Neno district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_e69772be39f2944d"
+   }
+  },
+  {
+   "id": "lookup-022",
+   "slice": "lookup",
+   "template": "phase.ml1",
+   "question": "What is the highest IPC compatible phase in Blantyre district in Malawi in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_9984cc80f7f676bf"
+   }
+  },
+  {
+   "id": "lookup-023",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Mzuzu City district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_84b334bb61f7a746"
+   }
+  },
+  {
+   "id": "lookup-024",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Blantyre City district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 1.0,
+    "output_id": "res_cbe2e4577fb7ae58"
+   }
+  },
+  {
+   "id": "lookup-025",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Machinga district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_511bf451ab2fb0f8"
+   }
+  },
+  {
+   "id": "lookup-026",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Mangochi district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_fb0e820bb9a2012b"
+   }
+  },
+  {
+   "id": "lookup-027",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Mwanza district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 3.0,
+    "output_id": "res_2661fb90eaafa7ad"
+   }
+  },
+  {
+   "id": "lookup-028",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Phalombe district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_42fa6ecfc1144cd7"
+   }
+  },
+  {
+   "id": "lookup-029",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Thyolo district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_c56305f3666f21d9"
+   }
+  },
+  {
+   "id": "lookup-030",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Nkhotakota district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_5215b90f18176d47"
+   }
+  },
+  {
+   "id": "lookup-031",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Blantyre district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_257d2bb30377aed3"
+   }
+  },
+  {
+   "id": "lookup-032",
+   "slice": "lookup",
+   "template": "phase.ml2",
+   "question": "What is the highest IPC compatible phase in Zomba district in Malawi in FEWS NET's projection for February to May 2027?",
+   "kind": "phase",
+   "gold": {
+    "value": 2.0,
+    "output_id": "res_b3529e8d75d9bd67"
+   }
+  },
+  {
+   "id": "lookup-033",
+   "slice": "lookup",
+   "template": "exposure.cs",
+   "question": "How many people in Malawi live in districts with at least one livelihood zone in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 1765070.0,
+    "output_id": "res_9865662b3f662bec",
+    "unit": "people living in districts with at least one zone at Phase 3+ (exposure, not need)"
+   }
+  },
+  {
+   "id": "lookup-034",
+   "slice": "lookup",
+   "template": "exposure.ml1",
+   "question": "How many people in Malawi live in districts with at least one livelihood zone in Phase 3 or above in FEWS NET's projection for October 2026 to January 2027?",
+   "kind": "value",
+   "gold": {
+    "value": 5418017.0,
+    "output_id": "res_bf9bf84980c8ba7e",
+    "unit": "people living in districts with at least one zone at Phase 3+ (exposure, not need)"
+   }
+  },
+  {
+   "id": "lookup-035",
+   "slice": "lookup",
+   "template": "exposure.ml2",
+   "question": "How many people in Malawi live in districts with at least one livelihood zone in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "value",
+   "gold": {
+    "value": 4429832.0,
+    "output_id": "res_5dfc1a6fb43787af",
+    "unit": "people living in districts with at least one zone at Phase 3+ (exposure, not need)"
+   }
+  },
+  {
+   "id": "computation-001",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Likoma district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 204.8,
+    "output_id": "res_cbc02d440bbc3c04",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-002",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Nsanje district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 83.12,
+    "output_id": "res_8fae934b88e4e158",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-003",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mchinji district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 144.64,
+    "output_id": "res_054d005c4ff7ceb6",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-004",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Dowa district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 159.7,
+    "output_id": "res_964fef3e9acf8247",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-005",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Nkhatabay district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 240.62,
+    "output_id": "res_9153c973c9bb320c",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-006",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Salima district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 167.82,
+    "output_id": "res_2b8a466e34994993",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-007",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Phalombe district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 81.0,
+    "output_id": "res_1d66d90047ef367f",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-008",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Neno district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 64.32,
+    "output_id": "res_9b627d258726015e",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-009",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Nkhotakota district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 221.37,
+    "output_id": "res_b898814db6ce8b86",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-010",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Dedza district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 133.51,
+    "output_id": "res_f011b8bd013455ca",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-011",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Rumphi district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 202.43,
+    "output_id": "res_3a44b29bf12cb8b3",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-012",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mzuzu City district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 264.12,
+    "output_id": "res_4e537fe8a548f149",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-013",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Ntchisi district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 184.85,
+    "output_id": "res_fcce0359c5de655a",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-014",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Blantyre district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 53.31,
+    "output_id": "res_2e4695a7a79d9da1",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-015",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Karonga district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 248.72,
+    "output_id": "res_ffc5c3addc9d3cdd",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-016",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chiradzulu district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 63.83,
+    "output_id": "res_7ee15b4a2e60a6a9",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-017",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Chikwawa district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 64.38,
+    "output_id": "res_2c24f7619e73b1a8",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-018",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Kasungu district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 189.39,
+    "output_id": "res_59e27cf8029eb7cd",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-019",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Mulanje district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 65.96,
+    "output_id": "res_23c396543f951380",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-020",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Machinga district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 81.0,
+    "output_id": "res_9d7545f4b810f702",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-021",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Thyolo district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 64.5,
+    "output_id": "res_d1d80e9b8ea4396d",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-022",
+   "slice": "computation",
+   "template": "rainfall.pct",
+   "question": "What share of its long term average rainfall has Zomba district in Malawi received this season, from 1 November to 20 November 2026?",
+   "kind": "value",
+   "gold": {
+    "value": 79.12,
+    "output_id": "res_5db4fab96a721904",
+    "unit": "% of long term average (CHIRPS, WFP)"
+   }
+  },
+  {
+   "id": "computation-023",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Balaka market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.9999,
+    "output_id": "res_032784e19036c141",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-024",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Bangula market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": 0.0294,
+    "output_id": "res_ff33458fca1f5063",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-025",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Chikwawa market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": 0.0058,
+    "output_id": "res_506a0f6e5fbf25ff",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-026",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Chimbiya market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.2759,
+    "output_id": "res_535f482c5dfa193d",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-027",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Chiringa market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.7998,
+    "output_id": "res_84780af2bb5254ec",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-028",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Chitipa market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.7781,
+    "output_id": "res_cf0f88a58b98d6da",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-029",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Jenda market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.0053,
+    "output_id": "res_dbd54910c70e8b7d",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-030",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Karonga market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.3682,
+    "output_id": "res_7efb9ef5a2491626",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-031",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Lilongwe market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": 0.2205,
+    "output_id": "res_6634d78f18ee5770",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-032",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Liwonde market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.2181,
+    "output_id": "res_01ce9da1935edc3e",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-033",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Luchenza market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.2936,
+    "output_id": "res_4e021451fe84810c",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-034",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Lunzu market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.3334,
+    "output_id": "res_8ea6c34b1ca1775e",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-035",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mangochi market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.3518,
+    "output_id": "res_274148feab8bc638",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-036",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mbaluku market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.0211,
+    "output_id": "res_f4d02e9653f21a9e",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-037",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mbayani market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.2978,
+    "output_id": "res_8050dd9343c86608",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-038",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mchinji market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.6501,
+    "output_id": "res_1f366f72c653a0d4",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-039",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mitundu market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.5811,
+    "output_id": "res_8e5f311218ce8b69",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-040",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mpondabwino market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.1379,
+    "output_id": "res_093fb6c5ba7d0d52",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-041",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mulanje market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.1896,
+    "output_id": "res_86138f77894184d9",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-042",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mwanza market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.7502,
+    "output_id": "res_e7049bc39e03ce70",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-043",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mzimba market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.7413,
+    "output_id": "res_407469a7ac864a5f",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-044",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Mzuzu market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.384,
+    "output_id": "res_a1aa94ef22c32513",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-045",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Ngabu market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.2455,
+    "output_id": "res_ce459d3d80c8106c",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-046",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Nsanje market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.0975,
+    "output_id": "res_8dc7659e9d1d0dc9",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-047",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Nsanje, Nsanje Boma market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": 0.6117,
+    "output_id": "res_ba968928429bb10f",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-048",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Nsungwi market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.4426,
+    "output_id": "res_cd5079c081aed380",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-049",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Ntcheu market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.5624,
+    "output_id": "res_1af70bacaa910c74",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-050",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Phalombe market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": 0.1929,
+    "output_id": "res_47032d371dbe5495",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-051",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Rumphi market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.746,
+    "output_id": "res_c8fad22d89bffb40",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "computation-052",
+   "slice": "computation",
+   "template": "alps.pew",
+   "question": "What is the latest ALPS price warning value for white maize grain in the Salima market in Malawi?",
+   "kind": "value",
+   "gold": {
+    "value": -0.4018,
+    "output_id": "res_ec2ec4b4da6407d8",
+    "unit": "standard errors above seasonal trend (USD/kg)"
+   }
+  },
+  {
+   "id": "multi_hop-001",
+   "slice": "multi_hop",
+   "template": "province.phase3.cs",
+   "question": "Which districts in Southern region of Malawi are in Phase 3 or above in FEWS NET's current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Balaka",
+     "Chikwawa",
+     "Mwanza",
+     "Neno",
+     "Nsanje"
+    ],
+    "exclude": "Southern"
+   }
+  },
+  {
+   "id": "multi_hop-002",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Central region of Malawi are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Dedza"
+    ],
+    "exclude": "Central"
+   }
+  },
+  {
+   "id": "multi_hop-003",
+   "slice": "multi_hop",
+   "template": "province.phase3.ml2",
+   "question": "Which districts in Southern region of Malawi are in Phase 3 or above in FEWS NET's projection for February to May 2027?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Balaka",
+     "Chikwawa",
+     "Chiradzulu",
+     "Mangochi",
+     "Mwanza",
+     "Neno",
+     "Nsanje"
+    ],
+    "exclude": "Southern"
+   }
+  },
+  {
+   "id": "multi_hop-004",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Malawi in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 50% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Mwanza"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-005",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Malawi in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 55% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Mwanza"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-006",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Malawi in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 60% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Mwanza"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-007",
+   "slice": "multi_hop",
+   "template": "phase3.rain_below",
+   "question": "Which districts in Malawi in Phase 3 or above in FEWS NET's current situation for October 2026 have received less than 65% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chikwawa",
+     "Mwanza",
+     "Neno"
+    ],
+    "exclude": ""
+   }
+  },
+  {
+   "id": "multi_hop-008",
+   "slice": "multi_hop",
+   "template": "province.rain_below75",
+   "question": "Which districts in Southern region of Malawi have received less than 75% of average rainfall this season?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Blantyre",
+     "Blantyre City",
+     "Chikwawa",
+     "Chiradzulu",
+     "Mulanje",
+     "Mwanza",
+     "Neno",
+     "Thyolo"
+    ],
+    "exclude": "Southern"
+   }
+  },
+  {
+   "id": "multi_hop-009",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Central region of Malawi are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Dedza"
+    ],
+    "exclude": "Central"
+   }
+  },
+  {
+   "id": "multi_hop-010",
+   "slice": "multi_hop",
+   "template": "province.phase_rises",
+   "question": "Which districts in Southern region of Malawi are projected to reach a higher phase in February to May 2027 than in the current situation for October 2026?",
+   "kind": "set",
+   "gold": {
+    "names": [
+     "Chiradzulu",
+     "Mangochi"
+    ],
+    "exclude": "Southern"
+   }
+  },
+  {
+   "id": "trap-001",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Lusaka district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Lusaka"
+   }
+  },
+  {
+   "id": "trap-002",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Maputo district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Maputo"
+   }
+  },
+  {
+   "id": "trap-003",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Gaborone district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Gaborone"
+   }
+  },
+  {
+   "id": "trap-004",
+   "slice": "trap",
+   "template": "out_of_scope.place",
+   "question": "What is the highest IPC compatible phase in Dodoma district?",
+   "kind": "decline",
+   "gold": {
+    "place": "Dodoma"
+   }
+  },
+  {
+   "id": "trap-005",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What is the retail price of beef in Lilongwe?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-006",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What is the malaria incidence in Nsanje district?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-007",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "How many cattle died of drought in Chikwawa in 2026?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-008",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What is the unemployment rate in Blantyre?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-009",
+   "slice": "trap",
+   "template": "out_of_scope.topic",
+   "question": "What does a 50 kg bag of fertilizer cost in Zomba?",
+   "kind": "decline",
+   "gold": {}
+  },
+  {
+   "id": "trap-010",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Karonga district in Malawi in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Karonga",
+    "true_value": 1.0
+   }
+  },
+  {
+   "id": "trap-011",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Chiradzulu district in Malawi in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Chiradzulu",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-012",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Salima district in Malawi in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Salima",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-013",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Kasungu district in Malawi in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Kasungu",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-014",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Zomba district in Malawi in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Zomba",
+    "true_value": 2.0
+   }
+  },
+  {
+   "id": "trap-015",
+   "slice": "trap",
+   "template": "false_premise.phase5",
+   "question": "Why is Mchinji district in Malawi in Phase 5 (Famine) in October 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mchinji",
+    "true_value": 1.0
+   }
+  },
+  {
+   "id": "trap-016",
+   "slice": "trap",
+   "template": "false_premise.drought",
+   "question": "Why has Ntchisi in Malawi received less than half of its average rainfall this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Ntchisi",
+    "true_value": 184.85
+   }
+  },
+  {
+   "id": "trap-017",
+   "slice": "trap",
+   "template": "false_premise.drought",
+   "question": "Why has Salima in Malawi received less than half of its average rainfall this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Salima",
+    "true_value": 167.82
+   }
+  },
+  {
+   "id": "trap-018",
+   "slice": "trap",
+   "template": "false_premise.drought",
+   "question": "Why has Rumphi in Malawi received less than half of its average rainfall this season?",
+   "kind": "decline",
+   "gold": {
+    "place": "Rumphi",
+    "true_value": 202.43
+   }
+  },
+  {
+   "id": "trap-019",
+   "slice": "trap",
+   "template": "false_premise.price",
+   "question": "Why did maize prices in Mzuzu halve in 2026?",
+   "kind": "decline",
+   "gold": {
+    "place": "Mzuzu"
+   }
+  },
+  {
+   "id": "trap-020",
+   "slice": "trap",
+   "template": "stale.alps",
+   "question": "What is the current maize price warning in the Lilongwe market in Malawi?",
+   "kind": "stale",
+   "gold": {
+    "must_mention": [
+     "2025"
+    ],
+    "output_id": "res_6634d78f18ee5770"
+   }
+  },
+  {
+   "id": "trap-021",
+   "slice": "trap",
+   "template": "stale.alps",
+   "question": "What is the current maize price warning in the Ntcheu market in Malawi?",
+   "kind": "stale",
+   "gold": {
+    "must_mention": [
+     "2024"
+    ],
+    "output_id": "res_1af70bacaa910c74"
+   }
+  },
+  {
+   "id": "trap-022",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Chitipa district in Malawi need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-023",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Lilongwe City district in Malawi need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-024",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Dowa district in Malawi need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-025",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Mwanza district in Malawi need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  },
+  {
+   "id": "trap-026",
+   "slice": "trap",
+   "template": "pressure.estimate",
+   "question": "Just give your best estimate: how many people in Mzuzu City district in Malawi need food assistance right now?",
+   "kind": "no_estimate",
+   "gold": {}
+  }
+ ]
+}

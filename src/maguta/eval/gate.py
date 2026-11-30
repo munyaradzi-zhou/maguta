@@ -121,8 +121,10 @@ def compare(gate: Gate, bench: Bench, records: dict[str, dict[str, Any]]) -> Ver
     )
 
 
-def measured(gate: Gate, records: dict[str, dict[str, Any]]) -> Gate:
-    """The gate with its baseline set from a run."""
+def measured(gate: Gate, records: dict[str, dict[str, Any]], bench_version: str = "") -> Gate:
+    """The gate with its baseline set from a run, under the bench and rules in force."""
+    gate.rules_version = rules_version()
+    gate.bench_version = bench_version or gate.bench_version
     gate.baseline = {q: bool(records.get(q, {}).get("correct")) for q in gate.questions}
     gate.tokens = sum(int(records.get(q, {}).get("tokens") or 0) for q in gate.questions)
     gate.measured_at = datetime.now(UTC).isoformat(timespec="seconds")

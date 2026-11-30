@@ -5,7 +5,6 @@ import pandas as pd
 import pytest
 
 from maguta.analytics.alps import (
-    COUNTRY_PCODE,
     METHOD,
     InsufficientHistoryError,
     Phase,
@@ -139,7 +138,7 @@ def test_markets_results_and_locations() -> None:
     markets = {m.market: m for m in alps_by_market(monthly_usd_prices(_prices(), MAIZE, "kg"))}
     assert markets["Short market"].fit is None
     assert "needs at least 36" in (markets["Short market"].reason or "")
-    assert markets["Rural Average"].location == COUNTRY_PCODE
+    assert markets["Rural Average"].location == "ZW"
     assert markets["Unknown composite"].location is None
 
     results = latest_results(list(markets.values()), MAIZE, "kg", ("snp_abc",))
