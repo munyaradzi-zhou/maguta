@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from maguta import cli
 from maguta.agent import lookup
-from maguta.agent.azure import AzureChat, ModelNotConfiguredError
+from maguta.agent.azure import AzureChat, ModelNotConfiguredError, credential
 from maguta.agent.lookup import (
     REFUSAL,
     LookupAgent,
@@ -469,3 +469,11 @@ def test_live_azure_model_answers_from_tools() -> None:
     answer = agent.answer("What is the food insecurity phase in Beitbridge?")
     assert answer.verified, answer.problems
     assert PHASE_ID in answer.cited
+
+
+def test_credential_is_the_key_or_an_entra_token_provider() -> None:
+    keyed = Settings(_env_file=None, azure_openai_api_key="k")
+    assert credential(keyed) == "k"
+    assert credential(Settings(_env_file=None)) is None
+    identity = Settings(_env_file=None, azure_openai_use_identity=True)
+    assert callable(credential(identity))  # tokens are fetched on the first call only

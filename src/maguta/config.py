@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # Chat model for the agent: an Azure OpenAI deployment in Azure AI Foundry (v1 API).
     azure_openai_endpoint: str | None = None
     azure_openai_api_key: SecretStr | None = None
+    azure_openai_use_identity: bool = False  # Entra ID (managed identity in Azure) instead of a key
     azure_openai_chat_deployment: str | None = None
     azure_openai_embedding_deployment: str | None = None
     embedding_dimensions: int = 1024  # text-embedding-3 vectors shortened server side
