@@ -7,10 +7,12 @@ import pandera.pandas as pa
 from pandera.typing import Series
 
 from maguta.core.result import PCODE_PATTERN
+from maguta.country import region_bounds
 
-# Zimbabwe's bounding box, with a small margin.
-LATITUDE_BOUNDS = {"min_value": -22.6, "max_value": -15.4}
-LONGITUDE_BOUNDS = {"min_value": 25.0, "max_value": 33.2}
+# The box around every covered country (maguta.country), with a small margin.
+_LAT, _LON = region_bounds()
+LATITUDE_BOUNDS = {"min_value": _LAT[0], "max_value": _LAT[1]}
+LONGITUDE_BOUNDS = {"min_value": _LON[0], "max_value": _LON[1]}
 
 CURRENCIES = ("USD", "ZWL", "ZWG")
 IPC_PHASES = ("1", "2", "3", "4", "5", "3+", "all")

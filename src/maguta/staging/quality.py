@@ -13,6 +13,8 @@ from enum import StrEnum
 import pandas as pd
 from pydantic import BaseModel, ConfigDict
 
+from maguta.country import ZIMBABWE, Country
+
 IPC_PHASE_SUM_TOLERANCE = 0.05
 
 
@@ -31,7 +33,7 @@ class QualityIssue(BaseModel):
     detail: str
 
 
-def ipc_phase_issues(ipc: pd.DataFrame) -> list[QualityIssue]:
+def ipc_phase_issues(ipc: pd.DataFrame, country: Country = ZIMBABWE) -> list[QualityIssue]:
     """Phase 3+ must equal phases 3, 4 and 5; phases 1 to 5 should be close to the total."""
     keys = ["analysis_month", "area", "validity"]
     wide = ipc.pivot_table(index=keys, columns="phase", values="population", aggfunc="sum")
@@ -42,7 +44,7 @@ def ipc_phase_issues(ipc: pd.DataFrame) -> list[QualityIssue]:
     if bad:
         issues.append(
             QualityIssue(
-                source_id="ipc_zwe",
+                source_id=country.source("ipc"),
                 check_id="ipc.phase3plus_consistency",
                 severity=Severity.WARNING,
                 affected_rows=bad,
@@ -56,7 +58,7 @@ def ipc_phase_issues(ipc: pd.DataFrame) -> list[QualityIssue]:
     if over:
         issues.append(
             QualityIssue(
-                source_id="ipc_zwe",
+                source_id=country.source("ipc"),
                 check_id="ipc.phase_sum_rounding",
                 severity=Severity.INFO,
                 affected_rows=over,
@@ -106,7 +108,9 @@ def staleness_issue(
     ]
 
 
-def fewsnet_scope_issues(classification: pd.DataFrame) -> list[QualityIssue]:
+def fewsnet_scope_issues(
+    classification: pd.DataFrame, country: Country = ZIMBABWE
+) -> list[QualityIssue]:
     """Rows outside livelihood zones: parks without a phase, and the national household row.
 
     Kept for completeness, but they must not be averaged with district classifications.
@@ -118,7 +122,7 @@ def fewsnet_scope_issues(classification: pd.DataFrame) -> list[QualityIssue]:
     breakdown = ", ".join(f"{unit} {n:,}" for unit, n in counts.items())
     return [
         QualityIssue(
-            source_id="fewsnet_ipc_zwe",
+            source_id=country.source("fewsnet_ipc"),
             check_id="fewsnet.non_zone_units",
             severity=Severity.INFO,
             affected_rows=len(others),
@@ -130,7 +134,9 @@ def fewsnet_scope_issues(classification: pd.DataFrame) -> list[QualityIssue]:
     ]
 
 
-def fewsnet_price_usd_issues(prices: pd.DataFrame) -> list[QualityIssue]:
+def fewsnet_price_usd_issues(
+    prices: pd.DataFrame, country: Country = ZIMBABWE
+) -> list[QualityIssue]:
     """Collected prices that FEWS NET does not convert to USD per kg, litre or item.
 
     Usually local currency prices without an exchange rate, or units such as bundles and
@@ -143,7 +149,7 @@ def fewsnet_price_usd_issues(prices: pd.DataFrame) -> list[QualityIssue]:
     breakdown = ", ".join(f"{currency} {n:,}" for currency, n in counts.items())
     return [
         QualityIssue(
-            source_id="fewsnet_prices_zwe",
+            source_id=country.source("fewsnet_prices"),
             check_id="fewsnet.price_without_usd",
             severity=Severity.INFO,
             affected_rows=len(missing),
@@ -152,14 +158,16 @@ def fewsnet_price_usd_issues(prices: pd.DataFrame) -> list[QualityIssue]:
     ]
 
 
-def population_year_issue(population: pd.DataFrame, today: date) -> list[QualityIssue]:
+def population_year_issue(
+    population: pd.DataFrame, today: date, country: Country = ZIMBABWE
+) -> list[QualityIssue]:
     """Population figures are projections for one reference year; say which, when it differs."""
     year = int(population["year"].max())
     if year == today.year:
         return []
     return [
         QualityIssue(
-            source_id="cod_ps_zwe",
+            source_id=country.source("cod_ps"),
             check_id="population.reference_year",
             severity=Severity.INFO,
             affected_rows=len(population),
@@ -174,7 +182,9 @@ def population_year_issue(population: pd.DataFrame, today: date) -> list[Quality
 WORLD_BANK_MAX_LAG_YEARS = 3
 
 
-def worldbank_lag_issues(worldbank: pd.DataFrame, today: date) -> list[QualityIssue]:
+def worldbank_lag_issues(
+    worldbank: pd.DataFrame, today: date, country: Country = ZIMBABWE
+) -> list[QualityIssue]:
     """Indicators whose latest value is more than a few years old."""
     latest = worldbank.groupby("indicator_id")["year"].max()
     old = latest[latest < today.year - WORLD_BANK_MAX_LAG_YEARS].sort_index()
@@ -183,7 +193,7 @@ def worldbank_lag_issues(worldbank: pd.DataFrame, today: date) -> list[QualityIs
     listing = ", ".join(f"{i} {y}" for i, y in old.items())
     return [
         QualityIssue(
-            source_id="worldbank_zwe",
+            source_id=country.source("worldbank"),
             check_id="freshness.indicator_lag",
             severity=Severity.WARNING,
             affected_rows=len(old),
@@ -233,7 +243,7 @@ POPULATION_TOLERANCE = 0.02
 
 
 def population_cross_source_issue(
-    population: pd.DataFrame, worldbank: pd.DataFrame
+    population: pd.DataFrame, worldbank: pd.DataFrame, country: Country = ZIMBABWE
 ) -> list[QualityIssue]:
     """COD-PS and World Bank national population for the same year should agree."""
     year = int(population["year"].max())
@@ -247,7 +257,7 @@ def population_cross_source_issue(
         return []
     return [
         QualityIssue(
-            source_id="cod_ps_zwe",
+            source_id=country.source("cod_ps"),
             check_id="population.cross_source",
             severity=Severity.WARNING,
             affected_rows=len(population),

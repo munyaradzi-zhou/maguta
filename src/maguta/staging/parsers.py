@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from maguta.country import ZIMBABWE, Country
 from maguta.staging.gazetteer import Gazetteer
 from maguta.staging.schemas import (
     Admin1Schema,
@@ -125,10 +126,12 @@ def parse_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
     return IpcSchema.validate(staged)
 
 
-def parse_fewsnet_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
+def parse_fewsnet_ipc(
+    path: Path, gazetteer: Gazetteer, country: Country = ZIMBABWE
+) -> pd.DataFrame:
     """FEWS NET ``ipcphase`` CSV export → classification table with P-codes.
 
-    Livelihood zone units are named "<zone>, <district>, <province>, Zimbabwe" (zone names
+    Livelihood zone units are named "<zone>, <district>, <province>, <country>" (zone names
     may contain commas, so the name is split from the right). Parks and the national row are
     kept, without a district. Reports before ``FEWS_NET_FIRST_REPORT`` are dropped. Pass a
     gazetteer built with ``FEWS_NET_ADMIN2``.
@@ -139,7 +142,7 @@ def parse_fewsnet_ipc(path: Path, gazetteer: Gazetteer) -> pd.DataFrame:
     zones = raw["unit_type"] == "fsc_admin_lhz"
     parts = raw["geographic_unit_full_name"].where(zones).str.rsplit(", ", n=3, expand=True)
     parts = parts.reindex(columns=range(4))
-    off_country = zones & (parts[3] != "Zimbabwe")
+    off_country = zones & (parts[3] != country.name)
     if off_country.any():
         names = sorted(raw.loc[off_country, "geographic_unit_full_name"].unique())
         msg = f"unexpected FEWS NET unit names: {names[:5]}"
@@ -242,7 +245,7 @@ def parse_cod_population(path: Path, admin2: pd.DataFrame) -> pd.DataFrame:
     return population
 
 
-def parse_fewsnet_population(path: Path) -> pd.DataFrame:
+def parse_fewsnet_population(path: Path, country: Country = ZIMBABWE) -> pd.DataFrame:
     """FEWS NET ``ipcpopulationsize`` export → national Phase 3+ population ranges.
 
     Only the low and high bounds are kept: the API's ``value`` equals the lower bound and
@@ -250,7 +253,7 @@ def parse_fewsnet_population(path: Path) -> pd.DataFrame:
     that was not projected (status "Not Projected") is discarded.
     """
     raw = pd.read_csv(path, encoding="utf-8-sig")
-    if not (raw["fnid"] == "ZW").all():
+    if not (raw["fnid"] == country.iso2).all():
         msg = "FEWS NET population estimates are no longer national only; review the parser"
         raise ValueError(msg)
     collected = raw["status"] == "Collected"
@@ -290,12 +293,11 @@ def parse_worldbank(path: Path) -> pd.DataFrame:
     )
 
 
-ZIMBABWE_FAO_AREA_CODE = "181"
 _CHUNK_ROWS = 500_000
 
 
-def parse_faostat(path: Path, dataset: str) -> pd.DataFrame:
-    """FAOSTAT bulk zip → Zimbabwe rows in long format.
+def parse_faostat(path: Path, dataset: str, country: Country = ZIMBABWE) -> pd.DataFrame:
+    """FAOSTAT bulk zip → the country's rows in long format.
 
     Years such as "2022-2024" (3 year averages) become ``year_start`` and ``year_end``;
     month codes 7001 to 7012 become months 1 to 12. Flags must be ones the zip itself
@@ -309,9 +311,9 @@ def parse_faostat(path: Path, dataset: str) -> pd.DataFrame:
         chunks = pd.read_csv(
             archive.open(member), encoding="latin-1", dtype=str, chunksize=_CHUNK_ROWS
         )
-        raw = pd.concat(c[c["Area Code"] == ZIMBABWE_FAO_AREA_CODE] for c in chunks)
+        raw = pd.concat(c[c["Area Code"] == country.fao_area] for c in chunks)
     if raw.empty:
-        msg = f"no Zimbabwe rows (FAO area {ZIMBABWE_FAO_AREA_CODE}) in FAOSTAT {dataset}"
+        msg = f"no {country.name} rows (FAO area {country.fao_area}) in FAOSTAT {dataset}"
         raise ValueError(msg)
     unknown = set(raw["Flag"].dropna()) - known_flags
     if unknown:
