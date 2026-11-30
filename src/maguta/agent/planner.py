@@ -41,8 +41,9 @@ MAX_STEPS = 5
 
 PLAN_PROMPT = f"""You plan how to answer a food security question about Zimbabwe with tools
 that look up stored figures: places by name, figures by place (districts, provinces, ZW for
-national), ALPS maize price warnings per market, districts at an IPC compatible phase, and a
-read only Cypher graph query over places, markets and figures.
+national), ALPS maize price warnings per market, maize price forecasts with intervals,
+districts at an IPC compatible phase, and a read only Cypher graph query over places, markets
+and figures.
 
 Split the question into at most {MAX_STEPS} sub questions that can each be answered with one
 or two lookups. A sub question may use the answers of earlier ones; list those in depends_on.

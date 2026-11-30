@@ -65,6 +65,24 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
         return lookups.price_alerts(product)
 
     @server.tool(annotations=_READ_ONLY)
+    def forecast_price(product: str = "maize_grain", pcode: str | None = None) -> dict[str, Any]:
+        """Retail price forecasts 1 to 3 months ahead (USD/kg) with conformal intervals.
+
+        product: e.g. 'maize grain' or 'maize meal'. pcode keeps one place (a province keeps
+        its districts; ZW the national averages). Indicators: 'forecast.<product>.h<h>' is
+        the point forecast for h months after the newest observed month; '.lo80'/'.hi80' and
+        '.lo95'/'.hi95' are the bounds of its 80% and 95% intervals, each its own figure to
+        cite. The method names the model (naive, seasonal_naive or lightgbm, chosen per
+        horizon by backtest). These are model forecasts, not observed prices.
+        """
+        rows = lookups.forecasts(product, pcode)
+        return {
+            "forecasts": rows,
+            "note": "Indicative model forecasts; backtest and model card in "
+            "eval/reports/forecast_backtest_v1.md.",
+        }
+
+    @server.tool(annotations=_READ_ONLY)
     def districts_at_phase(min_phase: int = 3, scenario: str = "CS") -> list[dict[str, Any]]:
         """Districts with a livelihood zone at or above an IPC compatible phase.
 

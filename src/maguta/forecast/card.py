@@ -18,18 +18,26 @@ NOTES = (
 )
 
 
-def selected(table: pd.DataFrame) -> dict[tuple[str, int], str]:
-    """The model to use per (product, horizon): lowest MAE on the all models set."""
-    best = table[table["group"] == "all models"].sort_values("mae")
+ALL = "all models"
+MARKETS = "no seasonal reference"
+
+
+def selected(table: pd.DataFrame, group: str = ALL) -> dict[tuple[str, int], str]:
+    """The model to use per (product, horizon): lowest MAE on one evaluation set.
+
+    National averages use the all models set (they hold most of it); local markets use the
+    no seasonal reference set, where their points are and only naive and LightGBM compete.
+    """
+    best = table[table["group"] == group].sort_values("mae")
     return {
         (str(r["product"]), int(r["horizon"])): str(r["model"])
         for r in best.drop_duplicates(["product", "horizon"]).to_dict("records")
     }
 
 
-def _mae(table: pd.DataFrame, product: str, horizon: int, model: str) -> str:
+def _mae(table: pd.DataFrame, product: str, horizon: int, model: str, group: str = ALL) -> str:
     row = table[
-        (table["group"] == "all models")
+        (table["group"] == group)
         & (table["product"] == product)
         & (table["horizon"] == horizon)
         & (table["model"] == model)
@@ -44,6 +52,12 @@ def model_card(table: pd.DataFrame, min_calibration: int, market_product: str) -
         + " | ".join(_mae(table, product, h, m) for m in MODEL_ORDER)
         + " |"
         for (product, h), model in sorted(choice.items())
+    ]
+    market_rows = [
+        f"| {product} | {h} | {model} | "
+        + " | ".join(_mae(table, product, h, m, MARKETS) for m in ("naive", "lightgbm"))
+        + " |"
+        for (product, h), model in sorted(selected(table, MARKETS).items())
     ]
     markets = table[
         (table["group"] == "no seasonal reference")
@@ -70,13 +84,22 @@ def model_card(table: pd.DataFrame, min_calibration: int, market_product: str) -
         "months before the target, target month, product, national flag), refitted every month "
         "on data observed by then.",
         "",
-        "**Selection rule.** Per product and horizon, the model with the lowest MAE on the points "
-        "every model can forecast. It is chosen from this backtest, so its scores flatter it "
-        "slightly.",
+        "**Selection rule.** Per product, horizon and kind of series, the model with the lowest "
+        "MAE in this backtest: for national averages on the points every model can forecast, for "
+        "local markets on their own points (naive against LightGBM; they rarely have a price a "
+        "year back). It is chosen from this backtest, so its scores flatter it slightly.",
+        "",
+        "National averages (all models set):",
         "",
         "| Product | h | Selected | MAE naive | MAE seasonal naive | MAE LightGBM |",
         "|---|---|---|---|---|---|",
         *rows,
+        "",
+        "Local markets (no seasonal reference set):",
+        "",
+        "| Product | h | Selected | MAE naive | MAE LightGBM |",
+        "|---|---|---|---|---|",
+        *market_rows,
         "",
         "**What the backtest shows.** LightGBM is not reliably better than carrying the last "
         "price forward. On local markets without a year of history its MAE relative to naive is "

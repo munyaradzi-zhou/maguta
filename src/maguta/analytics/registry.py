@@ -17,6 +17,7 @@ from maguta.analytics.alps import alps_by_market, latest_results, monthly_usd_pr
 from maguta.analytics.food_insecurity import district_phases, phase_results
 from maguta.analytics.rainfall import season_results, season_to_date
 from maguta.core.result import Result
+from maguta.forecast.results import latest_forecasts
 from maguta.warehouse import read_tables
 
 Analysis = Callable[[Path, Mapping[str, str]], list[Result]]
@@ -44,8 +45,14 @@ def _districts(db: Path, params: Mapping[str, str]) -> list[Result]:
     return phase_results(phases, inputs)
 
 
+def _forecast(db: Path, params: Mapping[str, str]) -> list[Result]:
+    frames, inputs = read_tables(db, "fewsnet_prices")
+    return latest_forecasts(frames["fewsnet_prices"], params["product"], params["unit"], inputs)
+
+
 ANALYSES: dict[str, Analysis] = {
     "alps": _alps,
+    "forecast": _forecast,
     "rainfall": _rainfall,
     "districts": _districts,
 }

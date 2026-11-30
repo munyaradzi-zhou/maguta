@@ -395,3 +395,19 @@ def test_every_place_a_clause_names_needs_its_own_cited_figure() -> None:
     # A province names the container, not a district of the same name.
     held = f"In Matobo province, Beitbridge got 42.56% [{A}]."
     assert build_ledger(held, SEEN, as_of=AS_OF, places=["Matobo"]).ok
+
+
+def test_numbers_in_a_figures_indicator_may_be_stated() -> None:
+    bound = {
+        "output_id": A,
+        "indicator": "forecast.maize_grain_white.h1.lo80",
+        "value": 0.2956,
+        "unit": "USD/kg",
+        "period_start": "2026-11-01",
+        "period_end": "2026-11-30",
+    }
+    text = f"The 80% prediction interval starts at 0.2956 USD/kg [{A}]."
+    assert build_ledger(text, {A: bound}, as_of=AS_OF).ok
+    assert not build_ledger(
+        f"The 90% interval starts at 0.2956 USD/kg [{A}].", {A: bound}, as_of=AS_OF
+    ).ok
