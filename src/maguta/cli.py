@@ -495,12 +495,16 @@ app.add_typer(bench_app, name="bench")
 BENCH_FILE = Path("eval/benchmark/magutabench_v1.json")
 BENCH_REPORTS = Path("eval/reports")
 BENCH_RETRIES = 8  # a long run meets the deployment's tokens per minute limit
+# K full, the ablations (each without one part) and the baselines
+SYSTEMS = ("K", "K-noverify", "K-noplan", "K-nograph", "B1", "B0")
 # Run tags in the order runs are compared, with what each one was.
 BENCH_RUNS = {
     "chat-mini-r1": "gpt-4.1-mini (2025-04-14), temperature 0, Maguta before the PR #18 fixes",
     "chat-mini": "gpt-4.1-mini (2025-04-14), temperature 0",
     "chat-miniv2": "gpt-6-sol (2026-09-22), its default temperature (it refuses 0), "
     "reasoning on, through the Responses API",
+    "ablation-v1": "gpt-4.1-mini (2025-04-14), temperature 0, after the red team PR #26: "
+    "K full and K without graph traversal, planner or verifier",
 }
 
 
@@ -534,15 +538,24 @@ def _system(name: str, driver: neo4j.Driver, deployment: str | None = None) -> S
         figures = FigureIndex(all_figures(driver, settings.neo4j_database), AzureEmbedder(settings))
         return Rag(model, figures, reports)
     lookups = Lookups(driver, settings.neo4j_database)
-    server = build_server(lookups, reports)
+    server = build_server(lookups, reports, traversal=name != "K-nograph")
     entailer = ChatEntailer(model)
-    agent = LookupAgent(server, model, entailer=entailer, places=lookups.place_names())
-    return Full(agent, model, entailer)
+    agent = LookupAgent(
+        server,
+        model,
+        entailer=entailer,
+        places=lookups.place_names(),
+        verify=name != "K-noverify",
+    )
+    return Full(agent, model, entailer, plan=name != "K-noplan", name=name)
 
 
 @bench_app.command("run")
 def bench_run(  # noqa: PLR0917 - one parameter per command line option
-    system: Annotated[str, typer.Argument(help="K (full), B1 (RAG) or B0 (model alone).")],
+    system: Annotated[
+        str,
+        typer.Argument(help="K (full); K-noverify, K-noplan, K-nograph (ablations); B1 (RAG); B0."),
+    ],
     slice_: Annotated[str | None, typer.Option("--slice", help="Only this slice.")] = None,
     limit: Annotated[int | None, typer.Option(help="At most this many questions.")] = None,
     bench_file: Annotated[Path, typer.Option("--bench", help="Bench file.")] = BENCH_FILE,
@@ -555,8 +568,8 @@ def bench_run(  # noqa: PLR0917 - one parameter per command line option
     tag: Annotated[str | None, typer.Option(help="Run name (default: the deployment).")] = None,
 ) -> None:
     """Ask a system every question (resuming a stopped run) and score its answers."""
-    if system not in ("K", "B1", "B0"):
-        typer.secho("system must be K, B1 or B0", fg=typer.colors.RED, err=True)
+    if system not in SYSTEMS:
+        typer.secho(f"system must be one of {', '.join(SYSTEMS)}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpx2").setLevel(logging.WARNING)
@@ -658,7 +671,7 @@ def bench_report_cmd(
     for t in order:
         title = f"`{t}`, {BENCH_RUNS.get(t, t)}"
         out = BENCH_REPORTS / f"magutabench_v{major}_{t}.md"
-        out.write_text(bench_report(bench, runs[t], title), encoding="utf-8")
+        out.write_text(bench_report(bench, runs[t], title), encoding="utf-8", newline="\n")
         typer.echo(f"wrote {out}")
     sections = [
         compare_runs(bench, s, {t: runs[t][s] for t in order if s in runs[t]}, BENCH_RUNS)
@@ -668,7 +681,7 @@ def bench_report_cmd(
     if sections:
         out = BENCH_REPORTS / f"magutabench_v{major}_runs.md"
         heading = f"# MagutaBench v{bench.version}: runs compared\n\n"
-        out.write_text(heading + "\n".join(sections), encoding="utf-8")
+        out.write_text(heading + "\n".join(sections), encoding="utf-8", newline="\n")
         typer.echo((heading + "\n".join(sections)).rstrip())
         typer.echo(f"wrote {out}")
 

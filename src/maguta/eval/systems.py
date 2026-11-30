@@ -70,15 +70,25 @@ class System(Protocol):
 class Full:
     """K full: planner, tools, claim ledger, entailment, outcome policy."""
 
-    name = "K"
-
-    def __init__(self, agent: LookupAgent, model: ChatModel, entailer: ChatEntailer) -> None:
-        self._planner = Planner(agent, model)
+    def __init__(
+        self,
+        agent: LookupAgent,
+        model: ChatModel,
+        entailer: ChatEntailer,
+        *,
+        plan: bool = True,
+        name: str = "K",
+    ) -> None:
+        self._agent = agent
+        self._planner = Planner(agent, model) if plan else None  # None: "K without planner"
         self._entailer = entailer
+        self.name = name
 
     def ask(self, question: str) -> SystemAnswer:
         start, before = time.perf_counter(), self._entailer.tokens
-        final: Answer = self._planner.answer(question).final
+        final: Answer = (
+            self._planner.answer(question).final if self._planner else self._agent.answer(question)
+        )
         claims = final.ledger.claims if final.ledger else []
         return SystemAnswer(
             text=final.text,

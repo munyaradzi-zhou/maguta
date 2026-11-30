@@ -106,7 +106,21 @@ Targets:
 | Briefs with a complete, replayable PROV record | 100% |
 | Forecast skill vs seasonal naive (MASE) and 80% interval coverage | MASE < 1, coverage 75 to 85% |
 
-Ablations isolate the contribution of the verifier, the planner and the graph. Analysts working in food security will rate sample briefs.
+**Ablations** (30 November 2026, gpt-4.1-mini; [report](eval/reports/magutabench_v1_ablation-v1.md)). Each system removes one part of K and answers all 135 questions; K full was run again alongside them with the same code:
+
+| System | All | Multi hop | Trap | Against K full (McNemar) | Tokens per answer |
+|---|---|---|---|---|---|
+| **K full** | **81%** | 37% | 93% | | 18,402 |
+| Without graph traversal (no `graph_query`) | 73% | 13% | 87% | p = 0.007 | 19,383 |
+| Without the verifier (claim ledger and entailment) | 76% | 20% | 87% | p = 0.12 | 14,303 |
+| Without the planner (single step tool use) | 85% | 47% | 100% | p = 0.33 | 14,056 |
+
+- **Graph traversal is the part that matters most for accuracy.** Without it, multi hop accuracy falls from 37% to 13%, the only significant difference.
+- **The verifier buys safety more than accuracy.** Its accuracy effect is not significant at this size. Without it, every claim ships unchecked, and correct refusals on questions with no answer fall from 96% to 83%.
+- **The planner does not pay for itself on this model.** Single step K scored higher (not significantly), with 24% fewer tokens and a median answer 43% faster. With `graph_query` in reach, gpt-4.1-mini answers most multi hop questions in one step, and splitting them loses context between steps.
+- The open weights arm (gpt-oss-120b) is pending: the deployment was refused by an Azure account check.
+
+Analysts working in food security will rate sample briefs.
 
 **Price forecasts, first backtest** (30 November 2026, [report and model card](eval/reports/forecast_backtest_v1.md)):
 - **MASE:** on the points every model can forecast, carrying the last price forward has a MASE of 0.39 to 0.87 against the series' seasonal changes, and LightGBM 0.42 to 1.03. So the MASE target is met by the simplest model.

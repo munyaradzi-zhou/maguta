@@ -219,8 +219,11 @@ class LookupAgent:
         as_of: date | None = None,
         entailer: Entailer | None = None,
         places: Sequence[str] = (),
+        *,
+        verify: bool = True,
     ) -> None:
         self._server = server
+        self.verify = verify  # False: the "K without verifier" ablation, every draft passes
         self.places = tuple(places)
         self._model = model
         self._tools = openai_tools(server)
@@ -228,6 +231,8 @@ class LookupAgent:
         self.entailer = entailer
 
     def ledger(self, text: str, seen: dict[str, dict[str, Any]], question: str) -> Ledger:
+        if not self.verify:
+            return Ledger([text])  # no claims checked: the draft passes as written
         return build_ledger(text, seen, question, self.as_of, self.entailer, places=self.places)
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
