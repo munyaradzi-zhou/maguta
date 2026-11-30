@@ -33,7 +33,7 @@ period.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Protocol
@@ -53,6 +53,8 @@ _IDENTIFIERS_RE = re.compile(
 _FOREIGN_ID_RE = re.compile(r"\b(?:snp|run|ans)_[0-9a-f]{8,}\b")
 _ELLIPSIS_RE = re.compile(r"\s*(?:\.{3}|\u2026|\[\.{3}\])\s*")
 _NEGATION_RE = re.compile(r"\b(?:no|not|none|neither|nor|never|without)\b|n't\b", re.I)
+# "Masvingo province" names the container, not the district of the same name.
+_PROVINCE_RE = re.compile(r"\b[a-z]+(?: [a-z]+)? province\b")
 _SEASON_RE = re.compile(r"\b((?:19|20)\d{2})/\d{2}\b")  # 2026/27 states the year 2026
 _NUMBER_RE = re.compile(
     r"(?<![\w.])[-+]?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*(million|thousand|%|percent))?", re.I
@@ -266,9 +268,15 @@ def build_ledger(
     question: str = "",
     as_of: date | None = None,
     entailer: Entailer | None = None,
+    *,
+    places: Iterable[str] = (),
 ) -> Ledger:
-    """Check ``text`` against the figures and passages tools returned (``seen``)."""
-    return _Checker(seen, question, as_of or date.today(), entailer).run(text)
+    """Check ``text`` against the figures and passages tools returned (``seen``).
+
+    ``places``: every place name the data knows, so a clause naming a place no tool
+    returned a figure for is still read as naming it.
+    """
+    return _Checker(seen, question, as_of or date.today(), entailer, places).run(text)
 
 
 class _Checker:
@@ -278,10 +286,11 @@ class _Checker:
         question: str,
         as_of: date,
         entailer: Entailer | None,
+        places: Iterable[str] = (),
     ) -> None:
         self.seen, self.as_of, self.entailer = seen, as_of, entailer
         self.question_values = {v for _, v in numbers(question)}
-        names = {n for f in seen.values() for n in _names(f)}
+        names = {n for f in seen.values() for n in _names(f)} | {p.lower() for p in places}
         self.names = sorted(names, key=len, reverse=True)  # 'beitbridge urban' first
         self.ledger = Ledger([])
         self.paraphrases: list[tuple[int, str, tuple[str, ...]]] = []
@@ -406,18 +415,19 @@ class _Checker:
         figures = [f for f in bound if not _is_passage(f)]
         if not figures:
             return
-        rest, named = clause.lower(), []
+        rest, named = _PROVINCE_RE.sub(" ", clause.lower()), []
         for name in self.names:
             pattern = rf"\b{re.escape(name)}\b"
             if re.search(pattern, rest):
                 named.append(name)
                 rest = re.sub(pattern, " ", rest)
         held: set[str] = set().union(*(_names(f) for f in figures))
-        if not named or not held or held & set(named):
-            return  # nothing named, place unknown (a query row), or a match
+        unmatched = [n for n in named if n not in held]
+        if not unmatched or not held:
+            return  # every named place has its figure, or the place is unknown (a query row)
         about = ", ".join(sorted(held))
-        problem = f"names {', '.join(named)} but {', '.join(ids)} is about {about}"
-        self.add(Claim(i, "place", ", ".join(named), ids, problem))
+        problem = f"names {', '.join(unmatched)} but {', '.join(ids)} is about {about}"
+        self.add(Claim(i, "place", ", ".join(unmatched), ids, problem))
 
     def freshness(self, i: int, paragraph: str, known: Sequence[str]) -> None:
         stated = {int(v) for raw, v in numbers(paragraph) if _is_year(raw, v)}

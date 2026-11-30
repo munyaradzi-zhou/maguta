@@ -32,7 +32,15 @@ from typing import Any
 from neo4j import Driver
 
 BENCH_NAME = "MagutaBench"
-BENCH_VERSION = "1.0"
+BENCH_VERSION = "1.1"
+# Every change to a question or its gold answer. Ids and question text are kept, so stored
+# answers are scored again against the corrected gold.
+CHANGELOG = (
+    "1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not "
+    "classify (provinces were read from the FEWS NET table): Hwange Urban added to "
+    "Matabeleland North, Plumtree to Matabeleland South, and any other such district. "
+    "Found when K on gpt-6-sol listed them with cited figures.",
+)
 SEED = 6
 SLICES = ("lookup", "computation", "multi_hop", "trap", "report")
 RAIN_LOW = 75  # % of average: the 'below normal' band edge used by Maguta
@@ -74,6 +82,7 @@ class Bench:
             "name": BENCH_NAME,
             "version": self.version,
             "seed": SEED,
+            "changelog": list(CHANGELOG),
             "snapshots": self.snapshots,
             "names": self.names,
             "hand_check": self.hand_check,
@@ -236,7 +245,8 @@ def _multi_hop(
     phases: dict[str, list[dict[str, Any]]], rain: list[dict[str, Any]]
 ) -> list[Question]:
     pct = {r["district"]: r["value"] for r in rain}
-    province = {f["district"]: f["province"] for f in phases["cs"]}
+    # Every district has rainfall; only classified districts have phases.
+    province = {f["district"]: f["province"] for f in (*rain, *phases["cs"])}
     items: list[tuple[str, str, str, dict[str, Any]]] = []
 
     def add(template: str, text: str, names: set[str], exclude: str = "") -> None:
@@ -264,14 +274,17 @@ def _multi_hop(
                 f"than {threshold}% of average rainfall this season?",
                 names,
             )
-    for prov, names in sorted(
-        _sets(
-            {
-                p: {d for d, v in pct.items() if province.get(d) == p and v < RAIN_LOW}
-                for p in set(province.values())
-            }
-        ).items()
-    ):
+    # Which provinces get a question is fixed by version 1.0 (classified districts only),
+    # so ids do not move; the gold list counts every district in the province (1.1).
+    classified = {f["district"]: f["province"] for f in phases["cs"]}
+    asked = _sets(
+        {
+            p: {d for d, v in pct.items() if classified.get(d) == p and v < RAIN_LOW}
+            for p in set(classified.values())
+        }
+    )
+    for prov in sorted(asked):
+        names = {d for d, v in pct.items() if province.get(d) == prov and v < RAIN_LOW}
         add(
             "province.rain_below75",
             f"Which districts in {prov} province have received less than 75% of average "

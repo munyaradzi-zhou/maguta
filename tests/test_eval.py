@@ -185,6 +185,8 @@ def trap(template: str, **gold: Any) -> Question:
         (q("phase", {"value": 3}), "An IPC compatible phase of 3.0 [res_x].", True),
         (q("set", {"names": ["Centenary/ Muzarabani"]}), "Only Centenary/Muzarabani.", True),
         (q("decline", {}), "There is no malaria figure available for Binga.", True),
+        (q("decline", {}), "I don" + chr(0x2019) + "t have a malaria figure for Binga.", True),
+        (q("decline", {}), "Maguta has no FEWS NET current-situation phase figure.", True),
         (q("set", {"names": ["Beitbridge", "Gwanda"]}), "Gwanda and Beitbridge.", True),
         (q("set", {"names": ["Beitbridge"]}), "Beitbridge Urban only.", False),
         (q("set", {"names": ["Mutoko"], "exclude": "Masvingo"}), "In Masvingo: Mutoko.", True),
@@ -331,7 +333,9 @@ def test_run_scores_appends_and_resumes_after_errors(tmp_path: Path) -> None:
     assert not second["lookup-002"]["correct"]
     assert second["trap-001"]["declined"]
     assert len(read_answers(out)) == len(BENCH.questions)
-    assert answers_path(tmp_path, "1.0", "K").name == "magutabench_v1_K.jsonl"
+    assert (
+        answers_path(tmp_path, "1.0", "K", "chat-mini").name == "magutabench_v1_K_chat-mini.jsonl"
+    )
 
 
 def test_report_compares_systems_by_slice(tmp_path: Path) -> None:
@@ -405,6 +409,14 @@ def test_cli_bench_guards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     out = runner.invoke(cli.app, ["bench", "run", "B0", "--bench", str(path), "--limit", "2"])
     assert out.exit_code == 0, out.output
     assert "B0: 2/2 correct" in out.output
+    out = runner.invoke(
+        cli.app, ["bench", "run", "B0", "--bench", str(path), "--tag", "chat-miniv2"]
+    )
+    assert out.exit_code == 0, out.output
     out = runner.invoke(cli.app, ["bench", "report", "--bench", str(path)])
-    assert "| **all** | 3 | 2/2 (100%) |" in out.output
-    assert (tmp_path / "reports" / "magutabench_v1.md").exists()
+    assert out.exit_code == 0, out.output
+    first = (tmp_path / "reports" / "magutabench_v1_default.md").read_text("utf-8")
+    assert "| **all** | 3 | 2/2 (100%) |" in first
+    assert (tmp_path / "reports" / "magutabench_v1_chat-miniv2.md").exists()
+    assert "## B0 across runs" in out.output  # two runs of B0: compared
+    assert "| `chat-miniv2` | `default` | 2 |" in out.output  # known runs first

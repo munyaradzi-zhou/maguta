@@ -46,8 +46,9 @@ read only Cypher graph query over places, markets and figures.
 
 Split the question into at most {MAX_STEPS} sub questions that can each be answered with one
 or two lookups. A sub question may use the answers of earlier ones; list those in depends_on.
-A question one lookup can answer gets a single step. Prefer one graph query over many
-lookups when a step joins figures across districts.
+A question one lookup can answer gets a single step: one figure for one place, a
+national total (stored under ZW, never a sum of district figures), or one named report.
+Prefer one graph query over many lookups when a step joins figures across districts.
 
 Reply with JSON only: {{"steps": [{{"id": "s1", "question": "...", "depends_on": []}}]}}"""
 

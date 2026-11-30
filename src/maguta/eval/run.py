@@ -9,6 +9,7 @@ thesis), refusal recall and false refusals, claim checks, tokens and latency.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import statistics
@@ -17,6 +18,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from maguta.eval.bench import CHANGELOG as BENCH_CHANGELOG
 from maguta.eval.bench import SLICES, Bench, Question
 from maguta.eval.score import _DECLINE_RE, CHANGELOG, Reply, score, should_refuse
 from maguta.eval.systems import System, SystemAnswer
@@ -24,8 +26,20 @@ from maguta.eval.systems import System, SystemAnswer
 ANSWERABLE = ("value", "phase", "set", "report")
 
 
-def answers_path(directory: Path, version: str, system: str) -> Path:
-    return directory / f"magutabench_v{version.partition('.')[0]}_{system}.jsonl"
+def answers_path(directory: Path, version: str, system: str, tag: str) -> Path:
+    """Answers of one system in one run; ``tag`` names the run (the model deployment)."""
+    return directory / f"magutabench_v{version.partition('.')[0]}_{system}_{tag}.jsonl"
+
+
+def discover(directory: Path, version: str) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
+    """Every stored run: tag → system → id → record."""
+    prefix = f"magutabench_v{version.partition('.')[0]}_"
+    runs: dict[str, dict[str, dict[str, dict[str, Any]]]] = {}
+    for path in sorted(directory.glob(prefix + "*_*.jsonl")):
+        system, _, tag = path.stem.removeprefix(prefix).partition("_")
+        if answers := read_answers(path):
+            runs.setdefault(tag, {})[system] = answers
+    return runs
 
 
 def read_answers(path: Path) -> dict[str, dict[str, Any]]:
@@ -120,7 +134,50 @@ def rescore(bench: Bench, records: dict[str, dict[str, Any]]) -> dict[str, dict[
     return out
 
 
-def report(bench: Bench, results: dict[str, dict[str, dict[str, Any]]]) -> str:
+def compare_runs(
+    bench: Bench,
+    system: str,
+    runs: dict[str, dict[str, dict[str, Any]]],
+    labels: dict[str, str] | None = None,
+) -> str:
+    """One system across runs (tag → id → record): accuracy per slice, McNemar per pair."""
+    runs = {t: rescore(bench, r) for t, r in runs.items()}
+    tags = list(runs)
+    lines = [
+        f"## {system} across runs",
+        "",
+        *(f"- `{t}`: {(labels or {}).get(t, t)}" for t in tags),
+        "",
+        "| Slice | n | " + " | ".join(f"`{t}`" for t in tags) + " |",
+        "|---|---|" + "---|" * len(tags),
+    ]
+    for slice_ in (*SLICES, "all"):
+        ids = [q.id for q in bench.questions if slice_ in ("all", q.slice)]
+        cells = []
+        for t in tags:
+            hit, n = _accuracy(runs[t][i] for i in ids if i in runs[t])
+            cells.append(f"{hit}/{n} ({hit / n:.0%})" if n else "not run")
+        label = "**all**" if slice_ == "all" else slice_.replace("_", " ")
+        lines.append(f"| {label} | {len(ids)} | " + " | ".join(cells) + " |")
+    lines += ["", "| From | To | Paired | Right only in To | Right only in From | p |"]
+    lines += ["|---|---|---|---|---|---|"]
+    for before, after in itertools.pairwise(tags):
+        paired = [i for i in runs[before] if i in runs[after]]
+        b = sum(runs[after][i]["correct"] and not runs[before][i]["correct"] for i in paired)
+        c = sum(runs[before][i]["correct"] and not runs[after][i]["correct"] for i in paired)
+        lines.append(
+            f"| `{before}` | `{after}` | {len(paired)} | {b} | {c} | {mcnemar(b, c):.2g} |"
+        )
+    tokens = [
+        f"`{t}` {statistics.mean(r['tokens'] for r in runs[t].values()):,.0f} tokens, "
+        f"{_percentile([r['seconds'] for r in runs[t].values()], 0.5):.1f} s median"
+        for t in tags
+    ]
+    lines += ["", "Cost per answer: " + "; ".join(tokens) + "."]
+    return "\n".join(lines) + "\n"
+
+
+def report(bench: Bench, results: dict[str, dict[str, dict[str, Any]]], title: str = "") -> str:
     """Markdown comparison of the systems in ``results`` (system → id → record)."""
     results = {s: rescore(bench, r) for s, r in results.items()}
     systems = [s for s in ("K", "B1", "B0") if s in results] + sorted(
@@ -128,7 +185,7 @@ def report(bench: Bench, results: dict[str, dict[str, dict[str, Any]]]) -> str:
     )
     by_id = {q.id: q for q in bench.questions}
     lines = [
-        f"# MagutaBench v{bench.version} results",
+        f"# MagutaBench v{bench.version} results" + (f": {title}" if title else ""),
         "",
         f"{len(bench.questions)} questions over {len(bench.snapshots)} pinned snapshots. "
         "Scoring rules: `maguta.eval.score`.",
@@ -197,7 +254,12 @@ def report(bench: Bench, results: dict[str, dict[str, dict[str, Any]]]) -> str:
         "- Scoring is rule based (`maguta.eval.score`): a decline is read from wording, and a "
         "set answer from the district names it mentions. Each verdict records its reason in "
         "the answer files.",
-        f"- Hand check sample: {len(bench.hand_check)} questions listed in the bench file.",
+        f"- Hand check: {len(bench.hand_check)} questions sampled; recomputed from the raw "
+        "snapshots, 27 of 27 agree (`eval/benchmark/hand_check_v1.md`).",
+        "",
+        "## Bench changelog",
+        "",
+        *(f"- {entry}" for entry in BENCH_CHANGELOG),
         "",
         "## Scoring changelog",
         "",

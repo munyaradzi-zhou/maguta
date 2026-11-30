@@ -261,6 +261,15 @@ def test_hybrid_search_ranks_place_and_date_filters() -> None:
     assert embedder.calls == 1 + 3  # one build batch, one per query
 
 
+def test_month_keeps_one_reports_passages() -> None:
+    index, _ = _index(_corpus())
+    months = {p["month"] for p in index.search("maize", limit=10)}
+    one = sorted(months)[0]
+    hits = index.search("maize", limit=10, month=date.fromisoformat(one))
+    assert hits
+    assert {h["month"] for h in hits} == {one}
+
+
 def test_rebuilding_replaces_the_collection() -> None:
     index, _ = _index(_corpus())
     assert index.build(_corpus()[:1]) == 1

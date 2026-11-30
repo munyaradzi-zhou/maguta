@@ -72,18 +72,29 @@ flowchart LR
 
 Maguta is evaluated, not demonstrated. **MagutaBench** is a frozen benchmark with gold answers computed from a pinned data snapshot. Version 1 has 135 questions: lookups, computations, multi hop questions, traps (missing data, stale data, false premise, out of scope, pressure to guess) and report grounded questions. French and Portuguese questions come in version 2.
 
-First results (29 November 2026, Azure OpenAI gpt-4.1-mini for all systems; full report in [eval/reports/magutabench_v1.md](eval/reports/magutabench_v1.md)):
+Results (bench 1.1, scoring rules 1.2; reports in [eval/reports/](eval/reports/), runs compared in [magutabench_v1_runs.md](eval/reports/magutabench_v1_runs.md)):
 
-| Slice | n | K full | B1 (RAG) | B0 (model alone) |
+| System | gpt-4.1-mini | gpt-6-sol |
+|---|---|---|
+| **K full** | **81%** | **97%** |
+| B1, retrieval augmented generation | 62% | 69% |
+| B0, the model alone | 23% | 21% |
+
+| Slice | n | K, gpt-4.1-mini | K, gpt-6-sol | B1, gpt-6-sol |
 |---|---|---|---|---|
-| Lookup | 35 | 89% | 100% | 71% |
-| Computation | 25 | 88% | 100% | 0% |
-| Multi hop | 30 | 30% | 0% | 7% |
-| Trap | 30 | 93% | 53% | 13% |
-| Report grounded | 15 | 47% | 53% | 0% |
-| **All** | 135 | **72%** | 62% | 23% |
+| Lookup | 35 | 86% | 97% | 100% |
+| Computation | 25 | 100% | 100% | 100% |
+| Multi hop | 30 | 37% | 97% | 3% |
+| Trap | 30 | 100% | 97% | 77% |
+| Report grounded | 15 | 93% | 93% | 60% |
 
-K is ahead of B0 by a wide margin (McNemar p < 0.001) and ahead of B1 by a margin that is only just significant (p = 0.041), after one revision of the scoring rules that is recorded in the report together with the earlier figures (65%, 62%, 23%; p = 0.61 against B1). Where K is ahead is where the design is meant to help: it declines or corrects 93% of trap questions, where retrieval augmented generation invents an answer half the time. Where it is behind, the answers show why: it sometimes picks the wrong projection period, lists districts that do not meet the condition, and refuses report summaries it cannot verify sentence by sentence. Those are the next things to fix, and the benchmark will show whether the fixes work.
+K is ahead of both baselines with either model (McNemar against B1: p = 2.4e-05 on gpt-4.1-mini, 4.1e-10 on gpt-6-sol). What the comparison across models shows:
+
+- **A stronger model helps most where it has tools to reason with.** K went from 81% to 97% (p = 2e-05), almost all of it on multi hop questions (37% to 97%), where the model must plan graph queries across districts. B1 gained 7 points (p = 0.004). B0 gained nothing (23% to 21%, p = 0.7): gpt-6-sol declines more often instead of guessing, but a model with no data still cannot answer.
+- **The verifier matters most for the weaker model.** On gpt-4.1-mini, K declined or corrected every trap question while B1 answered half of them with invented content.
+- **Fixes found by the benchmark come first.** The first K run on gpt-4.1-mini scored 73%. After fixing the faults that run exposed (a place check that only knew returned figures, a planner splitting national totals, unclear projection periods, product names in the wrong order, no month filter on report search), the same model scored 81% (p = 0.023).
+
+Caveats: one run per configuration; gpt-6-sol runs at its default temperature (it refuses 0), so its answers vary between runs more than gpt-4.1-mini's; the scoring rules were revised twice after reading answers, and the gold of two questions was corrected once. Every revision is in the changelogs, with the figures it changed. An independent recomputation from the raw snapshots agrees with the gold on all 122 questions it can check ([hand_check_v1.md](eval/benchmark/hand_check_v1.md)).
 
 Targets:
 
@@ -186,7 +197,9 @@ FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored
 | B1 | retrieval over every figure row (embedded as text) and report passages, one model call, no verifier |
 | B0 | the same model with no tools and no data |
 
-All three use the same Azure OpenAI deployment at temperature 0.
+Within a run all three use the same Azure OpenAI deployment. `--deployment chat-miniv2` runs on another one (answers are kept per run, named by `--tag`, the deployment by default), and `maguta bench report` then also compares each system across runs. A deployment that refuses a set temperature, or that takes tools only through the Responses API (reasoning models), is handled automatically.
+
+`uv run python -I -X utf8 eval/benchmark/hand_check.py . --all` recomputes the gold of every question it has a rule for from the raw snapshots, without Maguta's code.
 
 ### MCP tools
 

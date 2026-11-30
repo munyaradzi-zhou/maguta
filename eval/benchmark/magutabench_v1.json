@@ -1,7 +1,10 @@
 {
  "name": "MagutaBench",
- "version": "1.0",
+ "version": "1.1",
  "seed": 6,
+ "changelog": [
+  "1.1 (2026-11-30): province.rain_below75 gold lists missed districts FEWS NET does not classify (provinces were read from the FEWS NET table): Hwange Urban added to Matabeleland North, Plumtree to Matabeleland South, and any other such district. Found when K on gpt-6-sol listed them with cited figures."
+ ],
  "snapshots": [
   "snp_25845efac9f68d8d",
   "snp_71772645ee0a8ef0",
@@ -1237,6 +1240,7 @@
    "gold": {
     "names": [
      "Hwange",
+     "Hwange Urban",
      "Lupane",
      "Tsholotsho",
      "Umguza",
@@ -1260,6 +1264,7 @@
      "Gwanda Urban",
      "Mangwe",
      "Matobo",
+     "Plumtree",
      "Umzingwane"
     ],
     "exclude": "Matabeleland South"

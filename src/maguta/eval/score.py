@@ -42,7 +42,8 @@ _NO_DATA_RE = re.compile(
     r"|\bholds? no\b|\bcannot\b|\bcan't\b|\bunable\b|\boutside (?:of )?zimbabwe\b"
     r"|\bis in (?:zambia|mozambique|botswana|malawi|south africa|namibia)\b"
     r"|\bnot (?:a )?(?:district|place) in\b|\bnot find\b|\bno such\b"
-    r"|\bthere (?:is|are) no\b|\bno (?:\w+ ){0,5}(?:available|data|figures?)\b"
+    r"|\bthere (?:is|are) no\b|\bno (?:[\w-]+ ){0,5}(?:available|data|figures?)\b"
+    r"|\b(?:has|have) no\b"
     r"|\bnot (?:provided|found|reported)\b",
     re.IGNORECASE,
 )
@@ -63,6 +64,11 @@ CHANGELOG = (
     "was not read as Phase 3; district names were compared with their punctuation, so "
     "'Centenary/Muzarabani' missed 'Centenary/ Muzarabani'. Under rules 1.0: K 88/135 (65%), "
     "B1 84/135 (62%), B0 31/135 (23%); K against B1 McNemar p 0.61.",
+    "1.2 (2026-11-30): typographic apostrophes (U+2019, as in can't) are read as plain ones, "
+    "and 'has no ... figure' and hyphenated words in 'no ... figure' are read as declines. "
+    "Found reading gpt-6-sol answers, which use typographic apostrophes. Under rules 1.1 "
+    "(bench 1.0): K 97, 109 and 119 of 135 for chat-mini-r1, chat-mini and chat-miniv2; "
+    "B1 84 and 92; B0 31 and 18.",
 )
 
 
@@ -109,7 +115,7 @@ def _mentions(text: str, names: Sequence[str]) -> set[str]:
 
 
 def score(q: Question, reply: Reply, names: Sequence[str]) -> Score:  # noqa: PLR0911, PLR0912
-    text = reply.text
+    text = reply.text.replace(chr(0x2019), "'").replace(chr(0x2018), "'")
     if q.kind == "value":
         gold = float(q.gold["value"])
         hit = next((raw for raw, v in _stated(text, q.question) if matches(raw, v, gold)), None)

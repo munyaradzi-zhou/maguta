@@ -49,6 +49,10 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
         (highest zone phase in a district) and, for ZW only,
         'population.in_districts_with_phase3plus_zone.cs|ml1|ml2'. When nothing matches,
         the reply lists the indicators the place does have.
+        FEWS NET scenarios: cs is the current situation (the analysis month), ml1 the near
+        term projection (the next four months) and ml2 the medium term projection (the four
+        months after that). Each figure has period_start and period_end: use the figure
+        whose period is the one the question names.
         """
         figures = lookups.figures(pcode, indicator)
         if figures:
@@ -65,6 +69,10 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
         """Districts with a livelihood zone at or above an IPC compatible phase.
 
         scenario: CS (current), ML1 (near term projection) or ML2 (medium term projection).
+        FEWS NET scenarios: cs is the current situation (the analysis month), ml1 the near
+        term projection (the next four months) and ml2 the medium term projection (the four
+        months after that). Each figure has period_start and period_end: use the figure
+        whose period is the one the question names.
         """
         return lookups.districts_at_phase(min_phase, scenario)
 
@@ -96,7 +104,11 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
 
         @server.tool(annotations=_READ_ONLY)
         def search_reports(
-            query: str, pcode: str | None = None, since: str | None = None, limit: int = 5
+            query: str,
+            pcode: str | None = None,
+            since: str | None = None,
+            limit: int = 5,
+            month: str | None = None,
         ) -> list[dict[str, Any]]:
             """Search FEWS NET Zimbabwe reports for passages (hybrid: meaning and keywords).
 
@@ -106,12 +118,16 @@ def build_server(lookups: Lookups, reports: ReportIndex | None = None) -> MCPSer
             passage_id to cite like an output_id, its report title, url, month and section.
             Quote report wording exactly, in double quotes; attribute it to FEWS NET and
             name the report month. For current conditions pass since (e.g. six months back)
-            so older seasons do not answer for this one.
+            so older seasons do not answer for this one. month (YYYY-MM) keeps only the
+            report of that month, for a question about one named report.
             """
             places: list[str] = []
             if pcode and len(pcode) > COUNTRY_PCODE_LEN:
                 places = [pcode, *lookups.parents(pcode)]
             start = date.fromisoformat(since) if since else None
-            return reports.search(query, places, start, max(MIN_PASSAGES, min(limit, 10)))
+            only = date.fromisoformat(month[:7] + "-01") if month else None
+            return reports.search(
+                query, places, start, max(MIN_PASSAGES, min(limit, 10)), month=only
+            )
 
     return server
