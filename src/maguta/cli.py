@@ -23,6 +23,11 @@ from maguta.analytics.alps import alps_by_market, monthly_usd_prices
 from maguta.analytics.food_insecurity import district_phases, exposure
 from maguta.analytics.rainfall import season_to_date
 from maguta.analytics.registry import run_analysis
+from maguta.briefs.compose import compose as compose_brief
+from maguta.briefs.html import render as render_brief
+from maguta.briefs.pdf import BrowserNotFoundError, print_pdf
+from maguta.briefs.summary import check as check_brief
+from maguta.briefs.summary import summary as brief_summary
 from maguta.config import get_settings
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotIntegrityError, SnapshotManifest, SnapshotStore
@@ -53,6 +58,7 @@ from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.knowledge.graph import build_payload, load_graph
 from maguta.knowledge.reports import ReportIndex, build_passages
 from maguta.provenance.answer import write_answer_bundle
+from maguta.provenance.brief import write_brief_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
 from maguta.tools.lookups import Lookups
 from maguta.tools.server import build_server
@@ -593,6 +599,35 @@ def bench_report_cmd(
         out.write_text(heading + "\n".join(sections), encoding="utf-8")
         typer.echo((heading + "\n".join(sections)).rstrip())
         typer.echo(f"wrote {out}")
+
+
+@app.command()
+def brief(
+    out: Annotated[Path | None, typer.Option(help="Directory (default data/briefs/...).")] = None,
+    pdf: Annotated[bool, typer.Option(help="Also print a PDF with Edge or Chrome.")] = True,
+) -> None:
+    """Compose the Zimbabwe brief: web page with lineage, PDF, text summary, PROV bundle."""
+    settings = get_settings()
+    with _driver() as driver:
+        composed = compose_brief(Lookups(driver, settings.neo4j_database), _report_index())
+    problems = check_brief(composed)
+    if problems:
+        typer.secho("brief failed its figure check: " + "; ".join(problems), fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+    folder = out or settings.data_dir / "briefs" / f"zimbabwe-{composed.as_of:%Y-%m}"
+    folder.mkdir(parents=True, exist_ok=True)
+    page = folder / "index.html"
+    page.write_text(render_brief(composed), encoding="utf-8", newline="\n")
+    text = brief_summary(composed)
+    (folder / "summary.txt").write_text(text + "\n", encoding="utf-8", newline="\n")
+    bundle = write_brief_bundle(composed, folder / "bundle.json")
+    typer.echo(f"{len(composed.figures)} figures; summary {len(text)} characters")
+    typer.echo(f"wrote {page}, {folder / 'summary.txt'}, {bundle}")
+    if pdf:
+        try:
+            typer.echo(f"wrote {print_pdf(page, folder / 'brief.pdf')}")
+        except BrowserNotFoundError as exc:
+            typer.secho(f"no PDF: {exc}", fg=typer.colors.YELLOW)
 
 
 forecast_app = typer.Typer(help="Maize price forecasts: backtest.", no_args_is_help=True)

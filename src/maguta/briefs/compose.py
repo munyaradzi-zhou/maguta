@@ -1,0 +1,459 @@
+"""Compose a country brief from the knowledge graph and the report index.
+
+The brief is written by code, not by a language model: every sentence is a template and
+every number in it is a figure, either a stored ``Result`` (``res_`` id) or a figure derived
+here by a stated rule from Results (``drv_`` id, e.g. a count of districts), which lists the
+Results it was derived from. Report text appears only as verbatim quotations of passages,
+attributed to FEWS NET with the report's month. So the brief needs no verifier to be
+trusted, and the claim ledger is still run over it as a check (see ``check``).
+
+Sections follow public country briefs: the headline, food insecurity, prices, rainfall,
+the outlook in FEWS NET's words, and data gaps.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Protocol
+
+from maguta.ingest.reports import months
+from maguta.tools.lookups import Lookups
+
+RAIN_LOW = 75.0  # % of average: Maguta's below normal band edge
+DRIEST = 5
+FRESH_MONTHS = 3  # an ALPS reading further behind the newest market is reported as a gap
+POINT_DOTS = 2  # 'forecast.<product>.h1' is a point; bounds add a third part
+OUTLOOK_PASSAGES = 2  # the first key messages; the report link holds the rest
+SCENARIO_TEXT = {
+    "cs": "the current situation for October 2026",
+    "ml1": "the projection for October 2026 to January 2027",
+    "ml2": "the projection for February to May 2027",
+}
+
+
+class Reports(Protocol):
+    def search(
+        self,
+        query: str,
+        places: Iterable[str] = (),
+        since: date | None = None,
+        limit: int = 5,
+        month: date | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+
+@dataclass(frozen=True)
+class Fig:
+    """A number as shown, and the figure behind it."""
+
+    id: str
+    text: str
+
+
+Segment = str | Fig
+
+
+@dataclass
+class Section:
+    key: str
+    label: str
+    title: str
+    paragraphs: list[list[Segment]] = field(default_factory=list)
+    quotes: list[dict[str, Any]] = field(default_factory=list)  # report passages, verbatim
+
+
+@dataclass
+class Card:
+    title: str
+    fig: Fig
+    caption: str
+
+
+@dataclass
+class Brief:
+    country: str
+    as_of: date
+    month: str  # the month the brief reports on, e.g. "November 2026"
+    headline: list[Segment]
+    stat: Fig
+    stat_caption: str
+    cards: list[Card]
+    sections: list[Section]
+    figures: dict[str, dict[str, Any]]  # id -> figure row (Result) or derived figure
+    gaps: list[str] = field(default_factory=list)
+
+    def text(self) -> str:
+        """Every sentence of the brief as plain text with ids in brackets (for checking)."""
+        parts = [_plain(self.headline)]
+        for s in self.sections:
+            parts += [_plain(p) for p in s.paragraphs]
+        return "\n".join(parts)
+
+    def to_json(self) -> dict[str, Any]:
+        def segs(p: Sequence[Segment]) -> list[Any]:
+            return [s if isinstance(s, str) else {"id": s.id, "text": s.text} for s in p]
+
+        return {
+            "country": self.country,
+            "as_of": self.as_of.isoformat(),
+            "month": self.month,
+            "headline": segs(self.headline),
+            "stat": {"id": self.stat.id, "text": self.stat.text, "caption": self.stat_caption},
+            "cards": [
+                {"title": c.title, "id": c.fig.id, "text": c.fig.text, "caption": c.caption}
+                for c in self.cards
+            ],
+            "sections": [
+                {
+                    "key": s.key,
+                    "label": s.label,
+                    "title": s.title,
+                    "paragraphs": [segs(p) for p in s.paragraphs],
+                    "quotes": s.quotes,
+                }
+                for s in self.sections
+            ],
+            "gaps": self.gaps,
+            "figures": self.figures,
+        }
+
+
+def _plain(segments: Sequence[Segment]) -> str:
+    return "".join(s if isinstance(s, str) else f"{s.text} [{s.id}]" for s in segments)
+
+
+# ---------- formatting ----------
+def people(value: float) -> str:
+    return f"{round(value):,}"
+
+
+def pct(value: float) -> str:
+    return f"{value:.1f}%"
+
+
+def usd(value: float) -> str:
+    return f"{value:.2f}"
+
+
+def _month_name(iso: str) -> str:
+    return f"{date.fromisoformat(iso[:10]):%B %Y}"
+
+
+# ---------- composing ----------
+class _Composer:
+    def __init__(self, lookups: Lookups, reports: Reports | None, as_of: date) -> None:
+        self.lookups, self.reports, self.as_of = lookups, reports, as_of
+        self.figures: dict[str, dict[str, Any]] = {}
+
+    def fig(self, row: Mapping[str, Any], text: str) -> Fig:
+        self.figures[str(row["output_id"])] = dict(row)
+        return Fig(str(row["output_id"]), text)
+
+    def derived(
+        self, rule: str, value: float, unit: str, inputs: Sequence[Mapping[str, Any]], text: str
+    ) -> Fig:
+        ids = sorted(str(r["output_id"]) for r in inputs)
+        digest = hashlib.sha256(json.dumps([rule, ids]).encode()).hexdigest()[:16]
+        fid = f"drv_{digest}"
+        for r in inputs:
+            self.figures[str(r["output_id"])] = dict(r)
+        self.figures[fid] = {
+            "output_id": fid,
+            "indicator": f"brief.{rule.split(':', 1)[0]}",
+            "value": value,
+            "unit": unit,
+            "rule": rule,
+            "derived_from": ids,
+        }
+        return Fig(fid, text)
+
+    def national(self, indicator: str) -> dict[str, Any] | None:
+        rows = [r for r in self.lookups.figures("ZW", indicator) if r["indicator"] == indicator]
+        return rows[0] if rows else None
+
+    def compose(self) -> Brief:
+        cs = self.lookups.by_indicator("fews_net.max_zone_phase.cs")
+        ml2 = self.lookups.by_indicator("fews_net.max_zone_phase.ml2")
+        rain = self.lookups.by_indicator("rainfall.season_to_date_pct_of_average")
+        exposure = {
+            s: self.national(f"population.in_districts_with_phase3plus_zone.{s}")
+            for s in SCENARIO_TEXT
+        }
+        alerts = self.lookups.price_alerts("maize grain")
+        forecasts = self.lookups.forecasts("maize grain", "ZW")
+        districts = self.lookups.districts()
+
+        crisis_cs = [r for r in cs if r["value"] >= 3]  # noqa: PLR2004
+        crisis_ml2 = [r for r in ml2 if r["value"] >= 3]  # noqa: PLR2004
+        n_cs = self.derived(
+            "count: districts whose highest zone phase is 3 or above, current situation",
+            len(crisis_cs),
+            "districts",
+            crisis_cs,
+            str(len(crisis_cs)),
+        )
+        n_ml2 = self.derived(
+            "count: districts whose highest zone phase is 3 or above, February to May 2027",
+            len(crisis_ml2),
+            "districts",
+            crisis_ml2,
+            str(len(crisis_ml2)),
+        )
+        dry = [r for r in rain if r["value"] < RAIN_LOW]
+        n_dry = self.derived(
+            f"count: districts below {RAIN_LOW:g}% of average season to date rainfall",
+            len(dry),
+            "districts",
+            dry,
+            str(len(dry)),
+        )
+        driest = sorted(rain, key=lambda r: r["value"])[:DRIEST]
+
+        stat_row = exposure["cs"]
+        assert stat_row is not None, "the graph holds no national exposure figure"
+        stat = self.fig(stat_row, people(stat_row["value"]))
+        # Under the headline figure, the sentence it begins (the figure is not repeated).
+        headline: list[Segment] = [
+            "people live in districts with at least one livelihood zone in Crisis (IPC Phase 3) "
+            "or worse in FEWS NET's current situation for October 2026",
+        ]
+        if exposure["ml2"] is not None:
+            headline += [
+                ", and ",
+                self.fig(exposure["ml2"], people(exposure["ml2"]["value"])),
+                " in the projection for February to May 2027, the peak of the lean season.",
+            ]
+        else:
+            headline.append(".")
+
+        cards = [
+            Card("Districts in Phase 3 or above", n_cs, f"of {len(cs)} classified, October 2026"),
+            Card(
+                f"Driest district: {driest[0]['place']}",
+                self.fig(driest[0], pct(driest[0]["value"])),
+                "of average rainfall, 1 October to 20 November 2026",
+            ),
+        ]
+        urban = next((a for a in alerts if a.get("market") == "Urban Average"), None)
+        if urban is not None:
+            cards.append(
+                Card(
+                    "Maize grain price warning, urban average",
+                    self.fig(urban, f"{urban['value']:.2f}"),
+                    f"ALPS, {str(urban.get('category') or '').lower()}, "
+                    f"{_month_name(urban['period_start'])}",
+                )
+            )
+
+        sections = [
+            self.food_insecurity(n_cs, n_ml2, exposure, cs),
+            self.prices(alerts, forecasts),
+            self.rainfall(n_dry, driest, rain),
+            self.outlook(),
+        ]
+        brief = Brief(
+            country="Zimbabwe",
+            as_of=self.as_of,
+            month=f"{self.as_of:%B %Y}",
+            headline=headline,
+            stat=stat,
+            stat_caption="people in districts with a zone in Phase 3 or above, October 2026",
+            cards=cards,
+            sections=[s for s in sections if s.paragraphs or s.quotes],
+            figures=self.figures,
+        )
+        brief.gaps = self.gaps(cs, rain, alerts, districts)
+        return brief
+
+    def food_insecurity(
+        self,
+        n_cs: Fig,
+        n_ml2: Fig,
+        exposure: Mapping[str, dict[str, Any] | None],
+        cs: Sequence[dict[str, Any]],
+    ) -> Section:
+        s = Section("food", "Food insecurity", "Who is in crisis")
+        s.paragraphs.append(
+            [
+                "FEWS NET classifies ",
+                n_cs,
+                " districts with at least one livelihood zone in Phase 3 or above in the current "
+                "situation for October 2026, and ",
+                n_ml2,
+                " in the projection for February to May 2027.",
+            ]
+        )
+        if exposure.get("ml1") is not None:
+            row = exposure["ml1"]
+            assert row is not None
+            s.paragraphs.append(
+                [
+                    "From October 2026 to January 2027, ",
+                    self.fig(row, people(row["value"])),
+                    " people live in such districts. These counts are people exposed, not people "
+                    "in need: a district counts when any one of its zones is in Phase 3.",
+                ]
+            )
+        worst = [r for r in cs if r["value"] >= 4]  # noqa: PLR2004
+        if worst:
+            named = [self.fig(r, f"{r['place']} (Phase {int(r['value'])})") for r in worst]
+            s.paragraphs.append(
+                ["Districts with a zone in Emergency (Phase 4): ", *_join(named), "."]
+            )
+        return s
+
+    def prices(
+        self, alerts: Sequence[dict[str, Any]], forecasts: Sequence[dict[str, Any]]
+    ) -> Section:
+        s = Section("prices", "Markets", "Maize prices")
+        fresh = [a for a in alerts if a.get("months_behind_newest", 0) <= FRESH_MONTHS]
+        if fresh:
+            month = _month_name(fresh[0]["period_start"])
+            categories = {str(a.get("category") or "").lower() for a in fresh}
+            ending = (
+                f", all in {categories.pop()}, {month}." if len(categories) == 1 else f", {month}."
+            )
+            warnings = [self.fig(a, f"{a['market'].lower()} {a['value']:.2f}") for a in fresh]
+            s.paragraphs.append(
+                [
+                    "ALPS price warnings for white maize grain, where 0 is the seasonal trend and "
+                    "1 is one standard error above it: ",
+                    *_join(warnings),
+                    ending,
+                ]
+            )
+        urban = [f for f in forecasts if f.get("market") == "Urban Average"]
+        points = sorted(
+            (f for f in urban if f["indicator"].count(".") == POINT_DOTS),
+            key=lambda f: f["period_start"],
+        )
+        for point in points:
+            lo = next(
+                (
+                    f
+                    for f in urban
+                    if f["indicator"] == point["indicator"] + ".lo80"
+                    and f["period_start"] == point["period_start"]
+                ),
+                None,
+            )
+            hi = next(
+                (
+                    f
+                    for f in urban
+                    if f["indicator"] == point["indicator"] + ".hi80"
+                    and f["period_start"] == point["period_start"]
+                ),
+                None,
+            )
+            line: list[Segment] = [
+                f"Forecast, urban average, {_month_name(point['period_start'])}: ",
+                self.fig(point, usd(point["value"])),
+                " USD/kg",
+            ]
+            if lo is not None and hi is not None:
+                line += [
+                    ", 80% prediction interval ",
+                    self.fig(lo, usd(lo["value"])),
+                    " to ",
+                    self.fig(hi, usd(hi["value"])),
+                ]
+            line.append(f" ({point['method'].split(':')[1].replace('_', ' ')} model).")
+            s.paragraphs.append(line)
+        if points:
+            s.paragraphs.append(
+                [
+                    "Forecasts are indicative; the backtest and model card are in "
+                    "eval/reports/forecast_backtest_v1.md."
+                ]
+            )
+        return s
+
+    def rainfall(
+        self, n_dry: Fig, driest: Sequence[dict[str, Any]], rain: Sequence[dict[str, Any]]
+    ) -> Section:
+        s = Section("rain", "Season", "Rainfall so far")
+        named = [self.fig(r, f"{r['place']} {pct(r['value'])}") for r in driest]
+        s.paragraphs.append(
+            [
+                "From 1 October to 20 November 2026, ",
+                n_dry,
+                f" of {len(rain)} districts received less than {RAIN_LOW:g}% of their long term "
+                "average rainfall (CHIRPS). The driest: ",
+                *_join(named),
+                ".",
+            ]
+        )
+        return s
+
+    def outlook(self) -> Section:
+        s = Section("outlook", "Outlook", "In FEWS NET's words")
+        if self.reports is None:
+            return s
+        for month in months(date(self.as_of.year - 1, self.as_of.month, 1), self.as_of):
+            found = self.reports.search("key messages", limit=10, month=month)
+            key = [h for h in found if str(h["section"]).lower().startswith("key message")]
+            hits = (key or found)[:OUTLOOK_PASSAGES]
+            if hits:
+                s.quotes = [
+                    {
+                        "passage_id": h["passage_id"],
+                        "text": h["text"],
+                        "report": h["report"],
+                        "month": h["month"],
+                        "url": h["url"],
+                        "section": h["section"],
+                    }
+                    for h in hits
+                ]
+                for h in hits:
+                    self.figures[h["passage_id"]] = {**h, "output_id": h["passage_id"]}
+                break
+        return s
+
+    def gaps(
+        self,
+        cs: Sequence[dict[str, Any]],
+        rain: Sequence[dict[str, Any]],
+        alerts: Sequence[dict[str, Any]],
+        districts: Sequence[dict[str, Any]],
+    ) -> list[str]:
+        classified = {r["pcode"] for r in cs}
+        with_rain = {r["pcode"] for r in rain}
+        unclassified = sorted(d["name"] for d in districts if d["pcode"] not in classified)
+        no_rain = sorted(d["name"] for d in districts if d["pcode"] not in with_rain)
+        stale = [a for a in alerts if a.get("months_behind_newest", 0) > FRESH_MONTHS]
+        out = []
+        if unclassified:
+            names = ", ".join(unclassified)
+            out.append(f"{len(unclassified)} districts have no FEWS NET classification: {names}.")
+        if no_rain:
+            out.append(f"No CHIRPS rainfall for {', '.join(no_rain)}.")
+        for a in stale:
+            out.append(
+                f"The ALPS reading for {a['market']} dates from {_month_name(a['period_start'])}, "
+                f"{a['months_behind_newest']} months behind the newest market; it is left out "
+                "above."
+            )
+        out.append(
+            "Local market maize prices mostly start in September 2023 with gaps, so forecasts "
+            "here use the national averages."
+        )
+        return out
+
+
+def _join(figs: Sequence[Fig]) -> list[Segment]:
+    out: list[Segment] = []
+    for i, f in enumerate(figs):
+        if i:
+            out.append(", " if i < len(figs) - 1 else " and ")
+        out.append(f)
+    return out
+
+
+def compose(lookups: Lookups, reports: Reports | None = None, as_of: date | None = None) -> Brief:
+    return _Composer(lookups, reports, as_of or date.today()).compose()

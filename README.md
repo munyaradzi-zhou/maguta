@@ -203,6 +203,23 @@ FEWS NET's Zimbabwe outlooks, outlook updates and key message updates are stored
 - **Tool:** `forecast_price(product, pcode)` returns them for a place, a province or a FEWS NET market id.
 - **Answers:** they must call them forecasts, name the target month and cite every bound, so the claim ledger checks each number.
 
+### Briefs
+
+`maguta brief` composes the Zimbabwe food security brief from the graph and the report index, and writes it to `data/briefs/zimbabwe-<month>/`:
+
+- **`index.html`:** one self-contained page in the Olive Grove design. Hovering over or focusing any number opens its lineage: value, indicator, period, place, method, source snapshots and the provenance bundle of the run that made it.
+- **`brief.pdf`:** two A4 pages plus a lineage table, printed with the Edge or Chrome already on the machine.
+- **`summary.txt`:** under 600 characters, for messaging apps.
+- **`bundle.json`:** the brief and its W3C PROV.
+
+The brief is written by code, not by a language model.
+- **Sentences:** every sentence is a template.
+- **Numbers:** every number is a stored Result, or a count derived from Results by a stated rule. A derived count lists the Results it counts.
+- **Report text:** appears only as verbatim FEWS NET key messages, attributed with the report's month.
+- **Check:** before the brief is written, every number shown is checked against its figure's value, and every count against the figures it counts.
+
+An example is in [examples/briefs/zimbabwe-2026-11](examples/briefs/zimbabwe-2026-11/).
+
 ### MagutaBench
 
 `maguta bench generate` fills question templates from the knowledge graph and the stored reports and writes [eval/benchmark/magutabench_v1.json](eval/benchmark/magutabench_v1.json). Gold answers are the Results the analytics functions produced, never something an agent said, and the file pins the snapshot ids the graph was built from: a run against a graph built from other snapshots is refused. Version 1 holds 135 questions: lookup 35, computation 25, multi hop 30, trap 30 (out of scope places and topics, districts without data, false premises, stale data, pressure to guess) and report grounded 15. A random fifth is listed for checking by hand. Prompt injection planted in report passages, and computations over raw price series, are left to version 2.
