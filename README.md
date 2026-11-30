@@ -223,6 +223,8 @@ An example is in [examples/briefs/zimbabwe-2026-11](examples/briefs/zimbabwe-202
 
 ### Web service
 
+**Live demo:** [ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io](https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io). It scales to zero when idle, so the first visit after a quiet spell takes about half a minute to start.
+
 `maguta serve` (with `uv sync --extra serve`) runs the public face of Maguta:
 
 - **`/`:** the question page, in the Olive Grove design. An answer shows its outcome (verified, repaired or refused), every cited figure opens its lineage on hover or focus, and the answer's provenance bundle downloads as JSON. A link such as `/?q=maize+price+alerts` asks the question on load.
