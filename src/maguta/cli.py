@@ -505,6 +505,11 @@ BENCH_RUNS = {
     "chat-mini": "gpt-4.1-mini (2025-04-14), temperature 0",
     "chat-miniv2": "gpt-6-sol (2026-09-22), its default temperature (it refuses 0), "
     "reasoning on, through the Responses API",
+    "single-step-v1": "gpt-4.1-mini (2025-04-14), temperature 0, K in one step (after PR #27)",
+    "gpt-oss-120b-r1": "gpt-oss-120b (open weights, Azure AI Foundry), K in one step, before "
+    "the empty reply fix: 25 answers were empty and passed",
+    "gpt-oss-120b": "gpt-oss-120b (open weights, Azure AI Foundry), K in one step, same code "
+    "as single-step-v1 plus the empty reply fix",
     "ablation-v1": "gpt-4.1-mini (2025-04-14), temperature 0, after the red team PR #26: "
     "K full and K without graph traversal, planner or verifier",
 }

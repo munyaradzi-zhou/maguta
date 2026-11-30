@@ -327,7 +327,7 @@ def test_run_scores_appends_and_resumes_after_errors(tmp_path: Path) -> None:
     system = Canned("K", answers, fail={"Phase in Gwanda?"})
     first = run(BENCH, system, out)
     assert set(first) == {"lookup-001", "trap-001"}
-    assert '"error": "RuntimeError(' in out.read_text("utf-8")
+    assert '"error": "RuntimeError: rate limited"' in out.read_text("utf-8")
     second = run(BENCH, system, out)
     assert system.asked.count("Phase in Beitbridge?") == 1  # done, not asked again
     assert not second["lookup-002"]["correct"]
@@ -420,3 +420,15 @@ def test_cli_bench_guards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     assert (tmp_path / "reports" / "magutabench_v1_chat-miniv2.md").exists()
     assert "## B0 across runs" in out.output  # two runs of B0: compared
     assert "| `chat-miniv2` | `default` | 2 |" in out.output  # known runs first
+
+
+def test_phases_are_read_after_is_and_through_typographic_hyphens() -> None:
+    from maguta.eval.score import phases_stated  # noqa: PLC0415
+
+    nb = chr(0x2011)
+    assert phases_stated(f"The highest IPC{nb}compatible phase for Gutu (Oct 2026) is 3 [x].") == {
+        3
+    }
+    assert phases_stated("The phase for Mbire is **3.0**".replace("**", "")) == {3}
+    assert phases_stated("phase of 3.0, then Phase 2") == {2, 3}
+    assert phases_stated("This phase ran from 2026-10-01 and is 2026 data.") == set()

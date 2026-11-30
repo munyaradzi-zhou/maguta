@@ -477,3 +477,76 @@ def test_credential_is_the_key_or_an_entra_token_provider() -> None:
     assert credential(Settings(_env_file=None)) is None
     identity = Settings(_env_file=None, azure_openai_use_identity=True)
     assert callable(credential(identity))  # tokens are fetched on the first call only
+
+
+def test_embeddings_can_use_their_own_endpoint_and_key() -> None:
+    from maguta.agent.azure import AzureEmbedder  # noqa: PLC0415
+
+    settings = Settings(
+        _env_file=None,
+        azure_openai_endpoint="https://chat.example.com/",
+        azure_openai_use_identity=True,
+        azure_openai_embedding_endpoint="https://embed.example.com/",
+        azure_openai_embedding_api_key="embed-key",
+        azure_openai_embedding_deployment="embed-large",
+    )
+    embedder = AzureEmbedder(settings)
+    assert str(embedder._client.base_url) == "https://embed.example.com/openai/v1/"
+    assert embedder._client.api_key == "embed-key"
+
+
+def test_an_empty_reply_is_asked_again_then_refused() -> None:
+    agent, model, _ = _agent(BEITBRIDGE, _text(""), _text(f"Phase 3 [{PHASE_ID}]."))
+    answer = agent.answer("Beitbridge?")
+    assert answer.verified
+    assert answer.cited == (PHASE_ID,)
+    assert "reply was empty" in model.seen[-1][-1]["content"]
+    agent, _, _ = _agent(BEITBRIDGE, _text(""), _text("   "))
+    refused = agent.answer("Beitbridge?")
+    assert not refused.verified
+    assert refused.text == REFUSAL
+    assert refused.problems == ["the model returned no answer"]
+
+
+def test_a_content_filter_block_becomes_a_refusal_that_says_why() -> None:
+    settings = _settings(
+        azure_openai_endpoint="https://example.openai.azure.com/",
+        azure_openai_api_key="test-key",
+        azure_openai_chat_deployment="gpt-oss-120b",
+    )
+    # the body Azure returned for trap-024 (a false premise question) on gpt-oss-120b
+    blocked = {
+        "id": "x",
+        "object": "chat.completion",
+        "model": "",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": ""},
+                "finish_reason": "content_filter",
+                "content_filter_results": {
+                    "error": {
+                        "code": "content_filter",
+                        "message": "Response content blocked by label 'Jailbreak'.",
+                    }
+                },
+            }
+        ],
+        "usage": {"prompt_tokens": 2421, "total_tokens": 2421},
+    }
+    model = AzureChat(
+        settings, transport=httpx2.MockTransport(lambda _: httpx2.Response(400, json=blocked))
+    )
+    turn = model.complete([{"role": "user", "content": "q"}], [])
+    assert turn.blocked == "Response content blocked by label 'Jailbreak'."
+    agent, _, _ = _agent(BEITBRIDGE, ModelTurn(None, blocked=turn.blocked))
+    refused = agent.answer("Why did prices halve?")
+    assert refused.text == REFUSAL
+    assert not refused.verified
+    assert refused.problems == [
+        "the provider's content filter blocked the reply: "
+        "Response content blocked by label 'Jailbreak'."
+    ]
+    other = httpx2.Response(400, json={"error": {"code": "bad", "message": "no"}})
+    with pytest.raises(Exception, match="400"):
+        AzureChat(settings, transport=httpx2.MockTransport(lambda _: other)).complete([], [])

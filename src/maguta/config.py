@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     azure_openai_use_identity: bool = False  # Entra ID (managed identity in Azure) instead of a key
     azure_openai_chat_deployment: str | None = None
     azure_openai_embedding_deployment: str | None = None
+    # Embeddings on another resource than the chat model (default: the chat endpoint and auth)
+    azure_openai_embedding_endpoint: str | None = None
+    azure_openai_embedding_api_key: SecretStr | None = None
     embedding_dimensions: int = 1024  # text-embedding-3 vectors shortened server side
 
     # Report passage index. Local: `docker compose up -d qdrant`.

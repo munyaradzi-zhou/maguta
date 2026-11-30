@@ -75,7 +75,8 @@ def run(
                 "id": q.id,
                 "slice": q.slice,
                 "system": system.name,
-                "error": repr(exc),
+                # an API error's body carries the provider's reason, which repr drops
+                "error": f"{type(exc).__name__}: {getattr(exc, 'body', None) or exc}",
             }
         else:
             reply = Reply(answer.text, answer.refused, answer.cited, answer.figures)
