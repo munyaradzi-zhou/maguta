@@ -24,6 +24,7 @@ from typing import Any, Protocol
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
 
+from maguta import observe
 from maguta.verify.ledger import OUTPUT_ID_RE, Entailer, Ledger, build_ledger
 from maguta.verify.policy import Outcome, Verdict, best, decide
 
@@ -65,6 +66,8 @@ class ModelTurn:
     content: str | None
     tool_calls: tuple[ToolCallRecord, ...] = ()
     tokens: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -288,8 +291,10 @@ class LookupAgent:
             arguments = json.loads(call.arguments or "{}")
         except json.JSONDecodeError:
             return json.dumps({"error": "arguments were not valid JSON"})
-        payload = _call(self._server, call.name, arguments)
-        figures = _figures(payload)
+        with observe.span(call.name, as_type="tool", input=arguments) as span:
+            payload = _call(self._server, call.name, arguments)
+            figures = _figures(payload)
+            span.update(output={"figures": len(figures)}, metadata={"call_id": call.id})
         for f in figures:
             seen[f["output_id"]] = f
         result.tool_uses.append(

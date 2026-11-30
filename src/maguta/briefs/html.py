@@ -222,11 +222,7 @@ class _Renderer:
 
     def page(self) -> str:
         b = self.brief
-        light = (BRAND / "maguta-logo-color.svg").read_text(encoding="utf-8")
-        dark = (BRAND / "maguta-logo-on-dark.svg").read_text(encoding="utf-8")
-        logo = light.replace(
-            "<svg ", '<svg class="logo logo--light" role="img" aria-label="maguta" ', 1
-        ) + dark.replace("<svg ", '<svg class="logo logo--dark" role="img" aria-label="maguta" ', 1)
+        logo = logo_svg()
         cards = "".join(
             f'<div class="card card--{CARD_COLOURS[i % 3]}"><h3>{_e(c.title)}</h3>'
             f'<p class="value">{self.fig(c.fig)}</p><p>{_e(c.caption)}</p></div>'
@@ -320,6 +316,15 @@ language model.</p>
             "<table><thead><tr><th>Ref</th><th>Id</th><th>What</th><th>Value</th><th>Period</th>"
             f"<th>Source</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
         )
+
+
+def logo_svg() -> str:
+    """The logo inline: the colour version on linen, the on dark version in dark mode."""
+    light = (BRAND / "maguta-logo-color.svg").read_text(encoding="utf-8")
+    dark = (BRAND / "maguta-logo-on-dark.svg").read_text(encoding="utf-8")
+    return light.replace(
+        "<svg ", '<svg class="logo logo--light" role="img" aria-label="maguta" ', 1
+    ) + dark.replace("<svg ", '<svg class="logo logo--dark" role="img" aria-label="maguta" ', 1)
 
 
 def _month(iso: str) -> str:

@@ -126,7 +126,8 @@ src/maguta/
   tools/        MCP tool server
   verify/       claim ledger, verifier, freshness gates
   briefs/       templates and renderers (web, PDF, SMS)
-  api/          FastAPI service
+  api/          FastAPI service: question page, API, brief
+  observe.py    Langfuse tracing
 eval/           MagutaBench, harness, reports
 infra/          Docker, Bicep, CI
 tests/
@@ -219,6 +220,23 @@ The brief is written by code, not by a language model.
 - **Check:** before the brief is written, every number shown is checked against its figure's value, and every count against the figures it counts.
 
 An example is in [examples/briefs/zimbabwe-2026-11](examples/briefs/zimbabwe-2026-11/).
+
+### Web service
+
+`maguta serve` (with `uv sync --extra serve`) runs the public face of Maguta:
+
+- **`/`:** the question page, in the Olive Grove design. An answer shows its outcome (verified, repaired or refused), every cited figure opens its lineage on hover or focus, and the answer's provenance bundle downloads as JSON. A link such as `/?q=maize+price+alerts` asks the question on load.
+- **`/api/ask`:** the same as JSON: answer, outcome, cited figures, problems, removed sentences, caveats, planner steps, tokens and the bundle. The schema is at `/api/docs`.
+- **`/brief`:** the current brief, with `/brief/brief.pdf`, `/brief/summary.txt` and `/brief/bundle.json`.
+- **`/healthz` and `/readyz`:** the process is up; the graph answers and a model is configured.
+
+Each question costs model tokens, so the service limits them: 4 questions a minute per client address, 300 a day in total, and 300 characters per question. Change these with `MAGUTA_API_QUESTIONS_PER_MINUTE`, `MAGUTA_API_QUESTIONS_PER_DAY` and `MAGUTA_API_QUESTION_MAX_CHARS`. The counters are kept in memory, which is exact for a single replica.
+
+The [Dockerfile](Dockerfile) builds the service image with the example brief. Neo4j, Qdrant and the model are reached over the network, configured by the same `MAGUTA_` variables. Behind an HTTPS inspecting proxy, pass its root certificate to the build only: `docker build --secret id=extra_ca,src=root.pem .`
+
+### Tracing
+
+With `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` set, every question becomes one Langfuse trace. Each model call is a generation with its tokens, and each tool call is a span with its arguments. The planner's steps and the entailment checks nest under the question. The trace is scored with whether the answer was verified and with its outcome, so cost, latency and accuracy can be read per answer. `maguta ask` prints the trace link. Without the keys, tracing is off and nothing changes.
 
 ### MagutaBench
 

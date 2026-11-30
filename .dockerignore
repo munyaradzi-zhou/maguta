@@ -1,0 +1,9 @@
+# Only what the image needs; never secrets or local data
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!assets/brand/
+!examples/briefs/
+**/__pycache__
