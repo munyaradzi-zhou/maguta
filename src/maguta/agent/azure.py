@@ -34,6 +34,23 @@ def credential(settings: Settings) -> str | Callable[[], str] | None:
     return key.get_secret_value() if key else None
 
 
+def content_filtered(exc: openai.BadRequestError) -> str | None:
+    """The content filter's reason when ``exc`` is an Azure content filter block, else None."""
+
+    def find(node: Any) -> str | None:
+        if isinstance(node, dict):
+            if node.get("code") == "content_filter":
+                return str(node.get("message") or "content filter")
+            node = list(node.values())
+        if isinstance(node, list):
+            for child in node:
+                if (found := find(child)) is not None:
+                    return found
+        return None
+
+    return find(exc.body)
+
+
 def _missing(what: str) -> ModelNotConfiguredError:
     return ModelNotConfiguredError(
         "set MAGUTA_AZURE_OPENAI_ENDPOINT, MAGUTA_AZURE_OPENAI_API_KEY (or "
@@ -105,6 +122,8 @@ class AzureChat:
         try:
             response = self._create(messages, tools)
         except openai.BadRequestError as exc:
+            if reason := content_filtered(exc):
+                return ModelTurn(content=None, blocked=reason, model=self._deployment)
             if "/v1/responses" in str(exc):
                 # Reasoning models take function tools only through the Responses API.
                 self.api = "responses"
@@ -152,6 +171,8 @@ class AzureChat:
                 temperature=self._temperature if self._temperature is not None else openai.omit,
             )
         except openai.BadRequestError as exc:
+            if reason := content_filtered(exc):
+                return ModelTurn(content=None, blocked=reason, model=self._deployment)
             if self._temperature is None or "temperature" not in str(exc):
                 raise
             self._temperature = None
@@ -216,8 +237,11 @@ class AzureEmbedder:
     """An Azure OpenAI embedding deployment (text-embedding-3), vectors of ``dimensions``."""
 
     def __init__(self, settings: Settings, transport: httpx2.BaseTransport | None = None) -> None:
-        endpoint = settings.azure_openai_endpoint
-        key = credential(settings)
+        # Embeddings may live on another resource than the chat model (e.g. an open weights
+        # chat deployment in AI Foundry, embeddings on Azure OpenAI), with their own key.
+        endpoint = settings.azure_openai_embedding_endpoint or settings.azure_openai_endpoint
+        own_key = settings.azure_openai_embedding_api_key
+        key = own_key.get_secret_value() if own_key else credential(settings)
         deployment = settings.azure_openai_embedding_deployment
         if not (endpoint and key and deployment):
             raise _missing("EMBEDDING")

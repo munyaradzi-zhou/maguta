@@ -119,7 +119,18 @@ Targets:
 - **The verifier buys safety more than accuracy.** Its accuracy effect is not significant at this size. Without it, every claim ships unchecked, and correct refusals on questions with no answer fall from 96% to 83%.
 - **The planner does not pay for itself on this model.** Single step K scored higher (not significantly), with 24% fewer tokens and a median answer 43% faster. With `graph_query` in reach, gpt-4.1-mini answers most multi hop questions in one step, and splitting them loses context between steps.
 - **Acted on:** K now answers in one step by default, in the API, the evaluation gate and the red team suite. The planner remains as `K-plan` and as the "split into steps" option on the question page. The results above the ablation table (81% and 97%) were measured with the planner.
-- The open weights arm (gpt-oss-120b) is pending: the deployment was refused by an Azure account check.
+
+**Open weights arm** (30 November 2026; [report](eval/reports/magutabench_v1_gpt-oss-120b.md)). The same single step K, with the same tools, verifier and prompt, on gpt-oss-120b (an open weights reasoning model served by Azure AI Foundry), against single step K on gpt-4.1-mini ([report](eval/reports/magutabench_v1_single-step-v1.md)):
+
+| Model under K | All | Lookup | Computation | Multi hop | Trap | Report | Tokens per answer | Median time |
+|---|---|---|---|---|---|---|---|---|
+| gpt-4.1-mini | 81% | 89% | 92% | 37% | 97% | **100%** | 13,188 | 5.2 s |
+| gpt-oss-120b | **89%** | **94%** | 92% | **80%** | **100%** | 67% | 15,993 | 5.2 s |
+
+- **gpt-oss-120b is ahead, but not significantly at this size**: 21 questions right only on gpt-oss and 10 right only on gpt-4.1-mini (McNemar p = 0.07).
+- **The gain is multi hop reasoning**: 14 multi hop questions won, 1 lost. The loss is the report slice: gpt-oss refused 5 report questions after the verifier rejected each draft, where gpt-4.1-mini answered them with citations.
+- **Nothing in Maguta had to change to answer on an open weights model** except two failure modes that any model can hit, now handled for every model. A turn that ends with reasoning only (no text, no tool call) happened 25 times in the first run, which passed them as answers; such a turn is now asked again once and then refused. A reply withheld by the Azure content filter (trap-024, a false premise question, labelled "Jailbreak") crashed the request; it is now a refusal that says why. That refusal is scored correct, because trap questions accept a refusal.
+- The first run, before those fixes, is kept as `gpt-oss-120b-r1` (72%). Scoring rules 1.3 now read "phase … is 3" and non ASCII hyphens, which changed only that run's score (93 to 97 correct).
 
 Analysts working in food security will rate sample briefs.
 

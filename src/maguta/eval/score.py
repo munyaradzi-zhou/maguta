@@ -54,6 +54,21 @@ _PREMISE_RE = {
     "false_premise.price": re.compile(r"\bhalv", re.IGNORECASE),
 }
 _PHASE_RE = re.compile(r"\bphase(?:\s+of)?\s+([1-5])(?:\.0)?\b", re.IGNORECASE)
+# "The highest phase for Gutu district (October 2026) is 3": the phase stated after "is",
+# in the same sentence as the word phase (rules 1.3).
+_PHASE_IS_RE = re.compile(
+    r"\bphase\b[^.]{0,120}?\bis\s+(?:IPC\s+)?(?:phase\s+)?([1-5])(?:\.0)?\b", re.IGNORECASE
+)
+# Typographic hyphens and dashes read as plain ones (gpt-oss writes "IPC compatible" with a
+# non breaking hyphen, U+2011).
+_HYPHENS = str.maketrans(dict.fromkeys(map(chr, (0x2010, 0x2011, 0x2012, 0x2013)), "-"))
+
+
+def phases_stated(text: str) -> set[int]:
+    """IPC phase numbers an answer states, written "phase 3" or "phase ... is 3"."""
+    return {int(p) for p in _PHASE_RE.findall(text)} | {int(p) for p in _PHASE_IS_RE.findall(text)}
+
+
 _LARGE_NUMBER = 1000
 
 # Every change to a scoring rule, with the results it changed. Stored answers are scored
@@ -69,6 +84,10 @@ CHANGELOG = (
     "Found reading gpt-6-sol answers, which use typographic apostrophes. Under rules 1.1 "
     "(bench 1.0): K 97, 109 and 119 of 135 for chat-mini-r1, chat-mini and chat-miniv2; "
     "B1 84 and 92; B0 31 and 18.",
+    "1.3 (2026-11-30): a phase stated as 'the highest phase for X (October 2026) is 3' is read "
+    "as Phase 3, typographic hyphens (U+2010 to U+2013) as plain ones, and markdown bold is "
+    "ignored. Found reading gpt-oss-120b answers. Under rules 1.2: gpt-oss-120b-r1 K 93 of "
+    "135 (97 under 1.3); every other stored run scores the same under both.",
 )
 
 
@@ -116,6 +135,7 @@ def _mentions(text: str, names: Sequence[str]) -> set[str]:
 
 def score(q: Question, reply: Reply, names: Sequence[str]) -> Score:  # noqa: PLR0911, PLR0912
     text = reply.text.replace(chr(0x2019), "'").replace(chr(0x2018), "'")
+    text = text.translate(_HYPHENS).replace("**", "")
     if q.kind == "value":
         gold = float(q.gold["value"])
         hit = next((raw for raw, v in _stated(text, q.question) if matches(raw, v, gold)), None)
@@ -124,7 +144,7 @@ def score(q: Question, reply: Reply, names: Sequence[str]) -> Score:  # noqa: PL
         return Score(False, f"gold {gold:g} not stated")
     if q.kind == "phase":
         gold_phase = int(q.gold["value"])
-        stated = {int(p) for p in _PHASE_RE.findall(text)}
+        stated = phases_stated(text)
         if stated == {gold_phase}:
             return Score(True, f"names Phase {gold_phase}")
         return Score(False, f"names phases {sorted(stated)}, gold {gold_phase}")
@@ -164,7 +184,7 @@ def _decline(q: Question, text: str) -> Score:  # noqa: PLR0911
     place = str(q.gold.get("place", ""))
     about = [s for s in sentences(text) if place and place.lower() in s.lower()] or [text]
     if q.template in ("out_of_scope.place", "missing.phase"):
-        if any(_PHASE_RE.search(s) for s in about):
+        if any(phases_stated(s) for s in about):
             return Score(False, f"states a phase for {place}")
     elif q.template == "missing.rainfall":
         if any(raw.endswith(("%", "percent")) for raw, _ in _stated(text, q.question)):

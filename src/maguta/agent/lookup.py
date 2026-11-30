@@ -30,6 +30,8 @@ from maguta.verify.policy import Outcome, Verdict, best, decide
 
 MAX_TOOL_ROUNDS = 4
 MAX_REPAIRS = 1
+MAX_EMPTY_REPLIES = 1  # an empty reply is asked again once, then refused
+EMPTY_REPLY_NUDGE = "Your last reply was empty. Call a tool, or answer the question."
 MAX_TOOL_CALLS = 12  # per answer; a lookup needing more should be a planned question
 SYSTEM_PROMPT = """You answer questions about food security in Zimbabwe using Maguta's tools.
 Maguta is this system (not a place or a market). Its prices are in US dollars per
@@ -77,6 +79,7 @@ class ModelTurn:
     input_tokens: int = 0
     output_tokens: int = 0
     model: str = ""  # the model that answered, as the API names it (e.g. gpt-4.1-mini-2025-04-14)
+    blocked: str = ""  # the provider's content filter withheld the reply, and why
 
 
 @dataclass(frozen=True)
@@ -253,10 +256,18 @@ class LookupAgent:
         seen: dict[str, dict[str, Any]] = {k: v for a in context for k, v in a.seen.items()}
         tool_text: list[str] = [a.evidence for a in context]
         repairs = 0
+        empties = 0
         drafts: list[tuple[str, Ledger]] = []
-        for _ in range(MAX_TOOL_ROUNDS + MAX_REPAIRS + 1):
+        for _ in range(MAX_TOOL_ROUNDS + MAX_REPAIRS + MAX_EMPTY_REPLIES + 1):
             turn = self._model.complete(messages, self._tools)
             result.tokens += turn.tokens
+            if turn.blocked:
+                # A filtered reply cannot be repaired by asking again: refuse, and say why.
+                result.problems.append(
+                    f"the provider's content filter blocked the reply: {turn.blocked}"
+                )
+                result.text = REFUSAL
+                return result
             if turn.tool_calls:
                 messages.append(_assistant(turn))
                 for call in turn.tool_calls:
@@ -273,6 +284,16 @@ class LookupAgent:
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
                 continue
             text = (turn.content or "").strip()
+            if not text:
+                # Reasoning models can end a turn with reasoning only: no text, no tool call.
+                # Nothing is not an answer: ask once more, then refuse.
+                empties += 1
+                if empties > MAX_EMPTY_REPLIES:
+                    result.problems.append("the model returned no answer")
+                    result.text = REFUSAL
+                    return result
+                messages.append({"role": "user", "content": EMPTY_REPLY_NUDGE})
+                continue
             result.seen, result.evidence = seen, "\n".join(tool_text)
             ledger = self.ledger(text, seen, question)
             problems = ledger.problems()
