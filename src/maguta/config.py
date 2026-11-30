@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     environment: str = "local"  # "local" or "azure"; tags traces
+    country: str = "ZWE"  # ISO alpha 3 of the country to build (maguta.country)
     http_timeout_s: float = 60.0
     http_user_agent: str | None = None
     # Verify TLS against the operating system trust store instead of certifi. Needed behind

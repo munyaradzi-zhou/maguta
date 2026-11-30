@@ -134,3 +134,9 @@ class Gazetteer:
         return pd.Series(p1, index=index, dtype="object"), pd.Series(
             p2, index=index, dtype="object"
         )
+
+
+# FEWS NET's district naming quirks, per country (ISO alpha 3).
+FEWS_NET_ADMIN2_BY_COUNTRY: Mapping[str, Mapping[tuple[str, str], str]] = {
+    "ZWE": FEWS_NET_ADMIN2,
+}

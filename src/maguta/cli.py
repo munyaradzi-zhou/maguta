@@ -34,6 +34,7 @@ from maguta.briefs.summary import summary as brief_summary
 from maguta.config import get_settings
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotIntegrityError, SnapshotManifest, SnapshotStore
+from maguta.country import country
 from maguta.eval import bench as magutabench
 from maguta.eval.gate import Gate, read_gate
 from maguta.eval.gate import choose as choose_gate
@@ -168,11 +169,21 @@ def fetch(
 
 
 @app.command()
-def build() -> None:
+def build(
+    country_code: Annotated[
+        str | None,
+        typer.Option("--country", help="ISO alpha 3 code (default: MAGUTA_COUNTRY, ZWE)."),
+    ] = None,
+) -> None:
     """Stage the latest snapshots into the DuckDB warehouse (all or nothing)."""
     settings = get_settings()
+    try:
+        chosen = country(country_code or settings.country)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
     store = SnapshotStore(settings.data_dir / "snapshots")
-    report = build_warehouse(store, settings.data_dir / "maguta.duckdb")
+    report = build_warehouse(store, settings.data_dir / chosen.warehouse_name, country=chosen)
     for name, rows in report.tables.items():
         typer.echo(f"table {name:<10} {rows:>9,} rows")
     for issue in report.issues:
