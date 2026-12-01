@@ -203,6 +203,43 @@ def test_paraphrases_go_to_the_entailer_and_are_unchecked_without_one() -> None:
     ]
 
 
+class _Refuse:
+    """An entailer that supports nothing and records what it was asked."""
+
+    def __init__(self) -> None:
+        self.pairs: list[tuple[str, str]] = []
+
+    def supported(self, pairs: Sequence[tuple[str, str]]) -> list[bool] | None:
+        self.pairs.extend(pairs)
+        return [False] * len(pairs)
+
+
+def test_a_statement_of_what_maguta_holds_is_not_checked_against_passages() -> None:
+    text = (
+        "Maguta holds no current data on cholera in Zimbabwe. "
+        f"FEWS NET expected the drought to shrink the southern harvest [{PSG}]."
+    )
+    judge = _Refuse()
+    ledger = build_ledger(text, SEEN, as_of=AS_OF, entailer=judge)
+    assert len(judge.pairs) == 1
+    assert judge.pairs[0][1].startswith("FEWS NET expected the drought")
+    assert ledger.failed_sentences() == {1}
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Maguta holds no health data, but the southern harvest failed completely.",
+        "Maguta has no data on cholera; the southern harvest failed completely.",
+        "Maguta holds no data for 2023 on the southern harvest failing.",
+    ],
+)
+def test_a_scope_statement_carrying_a_claim_is_still_checked(sentence: str) -> None:
+    judge = _Refuse()
+    ledger = build_ledger(f"{sentence} Prices rose [{PSG}].", SEEN, as_of=AS_OF, entailer=judge)
+    assert 0 in ledger.failed_sentences()
+
+
 class _Reply:
     def __init__(self, *contents: str) -> None:
         self.contents = list(contents)
