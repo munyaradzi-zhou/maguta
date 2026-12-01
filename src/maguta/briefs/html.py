@@ -109,6 +109,9 @@ blockquote p{ margin:0 0 var(--space-2); }
 .lineage .term{ min-width:84px; flex:none; color:var(--ink-muted); }
 .lineage .id{ display:block; }
 .stat .fig{ color:var(--ink); }
+.need{ font-family:var(--font-serif); font-size:2rem; line-height:1.15; letter-spacing:-0.01em;
+  color:var(--ink); margin:0 0 var(--space-5); max-width:30ch; }
+.need .fig{ color:var(--olive); }
 .card h3, .card p{ overflow-wrap:anywhere; }
 .chip{ font-family:var(--font-mono); font-size:0.75rem; background:var(--inset);
   border-radius:var(--radius-sm); padding:1px 6px; }
@@ -136,6 +139,7 @@ footer{ margin-top:var(--space-7); padding-top:var(--space-3); border-top:1px so
   .fig{ border-bottom:0; }
   .ref{ display:inline; font-size:0.65em; vertical-align:super; color:var(--ink-muted); }
   .stat{ font-size:3rem; }
+  .need{ font-size:1.6rem; margin-bottom:12px; max-width:none; }
   .stat::after{ margin-top:6px; }
   .headline{ font-size:1rem; }
   .cards{ margin:12px 0; gap:12px; }
@@ -254,6 +258,7 @@ class _Renderer:
                 f'<ol class="rows">{rows}</ol></section>'
             )
         stat = self.fig(b.stat)
+        need = f'<p class="need">{self.segments(b.need)}</p>' if b.need else ""
         headline = self.segments(b.headline)
         figures = self.figure_table()
         return f"""<!doctype html>
@@ -276,7 +281,7 @@ class _Renderer:
 hover or focus it. Composed by Maguta {_e(version("maguta"))} from public data; no figure is
 written by a language model.</p>
 </header>
-<p class="stat">{stat}</p>
+{need}<p class="stat">{stat}</p>
 <p class="headline">{headline}</p>
 <div class="cards">{cards}</div>
 {"".join(sections)}

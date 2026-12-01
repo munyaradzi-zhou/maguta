@@ -89,10 +89,12 @@ class Brief:
     sections: list[Section]
     figures: dict[str, dict[str, Any]]  # id -> figure row (Result) or derived figure
     gaps: list[str] = field(default_factory=list)
+    # FEWS NET's people in need, shown first and large: the planning number, not exposure
+    need: list[Segment] = field(default_factory=list)
 
     def text(self) -> str:
         """Every sentence of the brief as plain text with ids in brackets (for checking)."""
-        parts = [_plain(self.headline)]
+        parts = [_plain(self.need), _plain(self.headline)]
         for s in self.sections:
             parts += [_plain(p) for p in s.paragraphs]
         return "\n".join(parts)
@@ -105,6 +107,7 @@ class Brief:
             "country": self.country,
             "as_of": self.as_of.isoformat(),
             "month": self.month,
+            "need": segs(self.need),
             "headline": segs(self.headline),
             "stat": {"id": self.stat.id, "text": self.stat.text, "caption": self.stat_caption},
             "cards": [
@@ -137,6 +140,10 @@ def people(value: float) -> str:
 
 def pct(value: float) -> str:
     return f"{value:.1f}%"
+
+
+def millions(value: float) -> str:
+    return f"{value / 1e6:.1f} million"
 
 
 def usd(value: float) -> str:
@@ -230,7 +237,8 @@ class _Composer:
         # Under the headline figure, the sentence it begins (the figure is not repeated).
         headline: list[Segment] = [
             "people live in districts with at least one livelihood zone in Crisis (IPC Phase 3) "
-            "or worse in FEWS NET's current situation for October 2026",
+            "or worse in FEWS NET's current situation for October 2026 (everyone in such a "
+            "district, not only those in need)",
         ]
         if exposure["ml2"] is not None:
             headline += [
@@ -273,13 +281,43 @@ class _Composer:
             month=f"{self.as_of:%B %Y}",
             headline=headline,
             stat=stat,
-            stat_caption="people in districts with a zone in Phase 3 or above, October 2026",
+            stat_caption=(
+                "people living in districts with a zone in Phase 3 or above (exposure, not "
+                "need), October 2026"
+            ),
+            need=self.need(),
             cards=cards,
             sections=[s for s in sections if s.paragraphs or s.quotes],
             figures=self.figures,
         )
         brief.gaps = self.gaps(cs, rain, alerts, districts)
         return brief
+
+    def need(self) -> list[Segment]:
+        """FEWS NET's population in need, now and projected, both bounds cited."""
+        out: list[Segment] = []
+        for scenario in ("cs", "ml"):
+            low = self.national(f"population.in_need_phase3plus.{scenario}.low")
+            high = self.national(f"population.in_need_phase3plus.{scenario}.high")
+            if low is None or high is None:
+                continue
+            month = _month_name(str(low["period_start"]))
+            span: list[Segment] = [
+                self.fig(low, millions(low["value"])),
+                " to ",
+                self.fig(high, millions(high["value"])),
+            ]
+            if not out:
+                out += [
+                    *span,
+                    " people need food assistance (IPC Phase 3 or worse) in "
+                    f"{month}, by FEWS NET's estimate",
+                ]
+            else:
+                out += [", and ", *span, f" are projected to need it in {month}"]
+        if out:
+            out.append(".")
+        return out
 
     def food_insecurity(
         self,

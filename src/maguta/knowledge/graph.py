@@ -46,6 +46,7 @@ DEFAULT_RUNS: tuple[tuple[str, dict[str, str]], ...] = (
     ("districts", {"scenario": "CS"}),
     ("districts", {"scenario": "ML1"}),
     ("districts", {"scenario": "ML2"}),
+    ("need", {}),
     ("forecast", {"product": "Maize Grain (White)", "unit": "kg"}),
     ("forecast", {"product": "Maize Meal", "unit": "kg"}),
 )

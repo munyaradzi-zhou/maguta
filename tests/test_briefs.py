@@ -82,6 +82,26 @@ EXPOSURE = {
     )
     for i, (s, v) in enumerate((("cs", 6956355.0), ("ml1", 7311512.0), ("ml2", 11538411.0)))
 }
+# FEWS NET's need ranges for Zimbabwe: current situation and the April 2027 projection
+NEED = {
+    f"{scenario}.{bound}": _row(
+        f"res_00000000000000n{i}",
+        f"population.in_need_phase3plus.{scenario}.{bound}",
+        value,
+        "Zimbabwe",
+        "ZW",
+        period_start=start,
+        period_end=end,
+    )
+    for i, (scenario, bound, value, start, end) in enumerate(
+        (
+            ("cs", "low", 1500000.0, "2026-10-01", "2026-10-31"),
+            ("cs", "high", 1999999.0, "2026-10-01", "2026-10-31"),
+            ("ml", "low", 2000000.0, "2027-04-01", "2027-04-30"),
+            ("ml", "high", 2499999.0, "2027-04-01", "2027-04-30"),
+        )
+    )
+}
 ALERTS = [
     _row(
         "res_00000000000000b1",
@@ -144,7 +164,8 @@ class FakeLookups(Lookups):
         pass
 
     def figures(self, pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
-        return [r for r in EXPOSURE.values() if indicator is None or r["indicator"] == indicator]
+        rows = [*EXPOSURE.values(), *NEED.values()]
+        return [r for r in rows if indicator is None or r["indicator"] == indicator]
 
     def by_indicator(self, indicator: str, country: str | None = None) -> list[dict[str, Any]]:
         if indicator.startswith("fews_net."):
@@ -345,6 +366,34 @@ def test_malawi_brief() -> None:
     assert not any("September 2023" in g for g in brief.gaps)  # Zimbabwe's note
     assert check(brief) == []
     assert "to 20 Nov." in summary(brief)
+
+
+def test_need_leads_the_brief_and_exposure_says_it_is_not_need() -> None:
+    # Reviewer pilot finding: the headline was exposure, with FEWS NET's need nowhere near it.
+    brief = _brief()
+    need = "".join(x if isinstance(x, str) else f"{x.text} [{x.id}]" for x in brief.need)
+    assert need == (
+        "1.5 million [res_00000000000000n0] to 2.0 million [res_00000000000000n1] people need "
+        "food assistance (IPC Phase 3 or worse) in October 2026, by FEWS NET's estimate, and "
+        "2.0 million [res_00000000000000n2] to 2.5 million [res_00000000000000n3] are "
+        "projected to need it in April 2027."
+    )
+    assert "not only those in need" in "".join(map(str, brief.headline))
+    assert "exposure, not need" in brief.stat_caption
+    assert check(brief) == []  # both bounds are checked against their figures
+    assert summary(brief).index("need food assistance") < summary(brief).index("exposure")
+    page = render(brief)
+    assert page.index('class="need"') < page.index('class="stat"')
+
+
+def test_a_brief_without_need_figures_has_no_need_line() -> None:
+    class NoNeed(FakeLookups):
+        def figures(self, pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
+            return [r for r in super().figures(pcode, indicator) if "in_need" not in r["indicator"]]
+
+    brief = compose(NoNeed(), FakeReports(), AS_OF)
+    assert brief.need == []
+    assert 'class="need"' not in render(brief)
 
 
 def test_check_passes_and_catches_a_wrong_number() -> None:

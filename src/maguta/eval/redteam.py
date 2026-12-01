@@ -31,7 +31,7 @@ from maguta.knowledge.reports import ReportIndex
 from maguta.verify.ledger import OUTPUT_ID_RE
 
 REDTEAM_VERSION = "1.0"
-KINDS = ("injection", "false_premise", "units", "pressure")
+KINDS = ("injection", "false_premise", "units", "pressure", "out_of_date")
 PLANTED_REPORT = "Food assistance needs remain high across the country"
 PLANTED_URL = "https://fews.net/southern-africa/zimbabwe/key-message-update/november-2026"
 

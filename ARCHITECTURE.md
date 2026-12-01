@@ -108,11 +108,12 @@ The brief is written by code, not by a language model.
 - **Numbers:** every number is a stored Result, or a count derived from Results by a stated rule. A derived count lists the Results it counts.
 - **Report text:** appears only as verbatim FEWS NET key messages, attributed with the report's month.
 - **Check:** before the brief is written, every number shown is checked against its figure's value, and every count against the figures it counts.
-- **Replay:** `maguta replay data/briefs/<brief>/bundle.json` reruns every analysis the brief's Results came from on their pinned snapshots, recomputes each count, and finds each quoted passage in its stored report. All three briefs composed so far replay completely ([brief_replay_v1.md](eval/reports/brief_replay_v1.md)).
+- **Replay:** `maguta replay data/briefs/<brief>/bundle.json` reruns every analysis the brief's Results came from on their pinned snapshots, recomputes each count, and finds each quoted passage in its stored report. All five briefs composed so far replay completely ([brief_replay_v1.md](eval/reports/brief_replay_v1.md)).
 
-Examples: [Zimbabwe](examples/briefs/zimbabwe-2026-11/) and [Malawi](examples/briefs/malawi-2026-12/).
+Examples: [Zimbabwe](examples/briefs/zimbabwe-2026-11/) and [Malawi](examples/briefs/malawi-2026-12/). `--as-of YYYY-MM-DD` composes a brief as of a past date, so an example can be regenerated without moving its month.
 
-- **One country per brief.** Every lookup the brief makes names its country. Before it did, the Zimbabwe brief composed from the two country graph took in Malawi's districts (116 classified instead of 84, 49 Malawi figures); the brief examples were composed before Malawi was added, so none was published that way. A test composes both briefs from a fake two country graph.
+- **Need before exposure.** The brief opens with FEWS NET's national estimate of people in need of food assistance (IPC Phase 3 or worse), both bounds of each published range, for the current situation and the projection (the `need` analysis, [`maguta.analytics.need`](src/maguta/analytics/need.py)). The count of people living in districts with a zone in Phase 3 or above follows, labelled as exposure: it counts everyone in such a district, not only those in need. The first briefs showed exposure alone, and a reviewer pilot read it as need.
+- **One country per brief.** Every lookup the brief makes names its country. Before it did, the Zimbabwe brief composed from the two country graph took in Malawi's districts (116 classified instead of 84, 49 Malawi figures); no brief was published that way. A test composes both briefs from a fake two country graph.
 - **What differs by country** lives in the country registry: the season's dates come from the rainfall figures (Malawi's season starts in November), the February to May projection is called the peak of the lean season only for Zimbabwe, and each country's note on its price figures. Malawi's national maize price has no ALPS reading or forecast, so its brief lists the five highest market warnings, counts the rest, and shows no forecast.
 
 ## Web service

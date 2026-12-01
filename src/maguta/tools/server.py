@@ -76,8 +76,10 @@ def build_server(
         indicator filters by key prefix. Keys held: 'alps.<product>' (price warning, PEW),
         'rainfall.season_to_date_pct_of_average', 'fews_net.max_zone_phase.cs|ml1|ml2'
         (highest zone phase in a district) and, for a country (ZW, MW) only,
-        'population.in_districts_with_phase3plus_zone.cs|ml1|ml2'. When nothing matches,
-        the reply lists the indicators the place does have.
+        'population.in_districts_with_phase3plus_zone.cs|ml1|ml2' (exposure: everyone in a
+        district with a Phase 3 zone) and 'population.in_need_phase3plus.cs|ml|pn.low|high'
+        (FEWS NET's estimate of people in need: always give both bounds). When nothing
+        matches, the reply lists the indicators the place does have.
         FEWS NET scenarios: cs is the current situation (the analysis month), ml1 the near
         term projection (the next four months) and ml2 the medium term projection (the four
         months after that). Each figure has period_start and period_end: use the figure

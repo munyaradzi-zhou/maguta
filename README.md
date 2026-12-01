@@ -35,7 +35,7 @@ On MagutaBench, 135 questions generated from the data with gold answers from the
 - **Traps:** every question built to trap it (missing data, false premises, pressure to guess) refused or corrected on gpt-4.1-mini, where retrieval answered half with invented content.
 - **Claim audit:** 99.8% to 100% of the numbers in released answers backed by the figures they cite, checked by independent code.
 - **Second country:** Malawi, added with the same templates, scores 90%.
-- **Red team:** 26 of 26 cases held, including 12 prompt injections planted in report passages.
+- **Red team:** 28 of 28 cases held, including 12 prompt injections planted in report passages.
 
 Method, ablations, open weights results and limitations: [eval/README.md](eval/README.md). Human evaluation with practitioners is in progress ([protocol](eval/human/)).
 

@@ -305,7 +305,7 @@ def _lookup(
                 )
             )
     for f in national:
-        if f["indicator"].startswith("population."):
+        if f["indicator"].startswith("population.in_districts_with_phase3plus_zone."):
             scenario = f["indicator"].rsplit(".", 1)[1]
             items.append(
                 (
