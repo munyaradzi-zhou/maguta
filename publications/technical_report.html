@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maguta: technical report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Figtree:wght@400;600&family=IBM+Plex+Mono&display=swap">
+<style>
+:root{
+  --linen:#EDEADC; --linen-soft:#F2F0E5; --surface:#FAF9F1; --panel:#E5E2D0;
+  --inset:#E0DDCB; --stone:#D8D6C1; --bark:#B9B59C; --rule:#D6D3BF;
+  --ink:#1E2010; --ink-body:#45482A; --ink-muted:#5C5E44;
+  --olive:#636B2F; --olive-deep:#4D5325;
+  --brass:#D0A549; --brass-deep:#7D6119;
+  --moss:#BAC095; --wheat:#E8D29A; --heather:#D7CBDA; --on-pastel-body:#3A3D22;
+  --font-serif: Fraunces, Georgia, "Times New Roman", serif;
+  --font-sans: Figtree, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", Menlo, Consolas, monospace;
+  --space-1:8px; --space-2:16px; --space-3:24px; --space-5:40px; --space-7:56px;
+  --radius-sm:6px; --radius-md:20px; --radius-leaf:64px;
+  --leaf-corner: var(--radius-leaf) var(--radius-sm) var(--radius-leaf) var(--radius-sm);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --linen:#2C3015; --linen-soft:#30351A; --surface:#363B1E; --panel:#3A3F22;
+    --inset:#41462A; --rule:#4A4F2E;
+    --ink:#F1EFE2; --ink-body:#D2D3BC; --ink-muted:#B4B795; --olive:#BAC095;
+  }
+  .logo--light{ display:none; } .logo--dark{ display:block; }
+}
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--linen); color:var(--ink); font-family:var(--font-sans);
+  font-size:1rem; line-height:1.5; }
+main{ max-width:880px; margin:0 auto; padding:var(--space-7) var(--space-5); }
+h1,h2,h3{ font-family:var(--font-serif); font-weight:400; letter-spacing:-0.02em;
+  line-height:1.02; margin:0; }
+h1{ font-size:3rem; } h2{ font-size:2.25rem; margin-bottom:var(--space-3); }
+h1 em, h2 em{ color:var(--olive); font-style:italic; }
+p{ color:var(--ink-body); margin:0 0 var(--space-2); max-width:68ch; }
+a{ color:var(--olive); }
+.label{ font:600 0.875rem/1.2 var(--font-sans); color:var(--olive); margin:0 0 var(--space-3); }
+.logo{ width:200px; height:auto; display:block; margin-bottom:var(--space-7); }
+.logo--dark{ display:none; }
+.meta{ color:var(--ink-muted); font-size:0.875rem; margin-top:var(--space-3); }
+header{ margin-bottom:var(--space-7); }
+.stat{ font-family:var(--font-serif); font-weight:400; font-size:4.25rem; line-height:1;
+  letter-spacing:-0.02em; color:var(--ink); margin:0; }
+.stat::after{ content:""; display:block; width:80px; height:12px; background:var(--brass);
+  margin-top:12px; }
+.stat-caption{ color:var(--ink-muted); font-size:0.875rem; margin:var(--space-2) 0 var(--space-3); }
+.headline{ font-size:1.125rem; color:var(--ink-body); }
+.cards{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:var(--space-5);
+  margin:var(--space-7) 0; }
+.card{ border-radius:var(--leaf-corner); padding:var(--space-5); color:#1E2010;
+  display:flex; flex-direction:column; justify-content:flex-end; min-height:220px; }
+.card--moss{ background:var(--moss); } .card--wheat{ background:var(--wheat); }
+.card--heather{ background:var(--heather); }
+.card h3{ font-size:1.25rem; font-weight:500; margin-bottom:var(--space-2); }
+.card .value{ font-family:var(--font-serif); font-size:2.75rem; line-height:1;
+  margin:0 0 var(--space-1); }
+.card p{ color:var(--on-pastel-body); font-size:0.875rem; margin:0; }
+section{ padding:var(--space-5) 0; border-top:1px solid var(--rule); }
+blockquote{ margin:0 0 var(--space-3); padding:var(--space-5); background:var(--surface);
+  border-radius:var(--radius-md); color:var(--ink-body); }
+blockquote p{ margin:0 0 var(--space-2); }
+.attribution{ color:var(--ink-muted); font-size:0.875rem; margin:0; }
+.rows{ list-style:none; padding:0; margin:0; }
+.rows li{ display:flex; gap:var(--space-3); padding:var(--space-2) 0;
+  border-bottom:1px solid var(--rule); color:var(--ink-body); }
+.numeral{ font-family:var(--font-serif); font-weight:300; font-style:italic; color:var(--olive);
+  font-size:1.5rem; line-height:1.1; min-width:2.2rem; }
+.fig{ position:relative; color:var(--olive); border-bottom:1px dotted currentColor;
+  cursor:help; white-space:nowrap; outline-offset:2px; }
+.card .fig{ color:#1E2010; }
+.ref{ display:none; }
+.lineage{ display:none; position:absolute; z-index:10; left:0; top:calc(100% + 8px);
+  width:340px; white-space:normal; background:var(--surface); color:var(--ink);
+  border-radius:var(--radius-md); padding:var(--space-3); font:400 0.8125rem/1.35 var(--font-sans);
+  text-align:left; border:1px solid var(--rule); }
+.fig:hover .lineage, .fig:focus .lineage, .fig:focus-within .lineage{ display:block; }
+.lineage .id{ font-family:var(--font-mono); font-size:0.75rem; color:var(--ink-muted); }
+.lineage .rows-l{ display:block; margin-top:var(--space-1); }
+.lineage .row{ display:flex; gap:var(--space-2); padding:6px 0; border-top:1px solid var(--rule); }
+.lineage .term{ min-width:84px; flex:none; color:var(--ink-muted); }
+.lineage .id{ display:block; }
+.stat .fig{ color:var(--ink); }
+.card h3, .card p{ overflow-wrap:anywhere; }
+.chip{ font-family:var(--font-mono); font-size:0.75rem; background:var(--inset);
+  border-radius:var(--radius-sm); padding:1px 6px; }
+table{ width:100%; border-collapse:collapse; font-size:0.8125rem; }
+th, td{ text-align:left; padding:6px 8px 6px 0; border-bottom:1px solid var(--rule);
+  vertical-align:top; color:var(--ink-body); }
+th{ font-weight:600; color:var(--ink); }
+td.mono, .mono{ font-family:var(--font-mono); font-size:0.75rem; }
+footer{ margin-top:var(--space-7); padding-top:var(--space-3); border-top:1px solid var(--rule);
+  display:flex; justify-content:space-between; gap:var(--space-3); color:var(--ink-muted);
+  font-size:0.875rem; }
+@media (max-width:720px){ .cards{ grid-template-columns:1fr; } h1{ font-size:2.25rem; } }
+@media print{
+  @page{ size:A4; margin:0; }  /* linen to the paper's edge; the page padding is main's */
+  html{ font-size:8.5pt; background:var(--linen); }
+  body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  main{ max-width:none; padding:12mm 13mm; }
+  p{ max-width:none; margin-bottom:6px; }
+  .logo{ width:130px; margin-bottom:10px; }
+  header{ margin-bottom:10px; }
+  h1{ font-size:2.4rem; } h2{ font-size:1.5rem; margin-bottom:6px; }
+  .label{ margin-bottom:4px; }
+  .meta{ margin-top:6px; }
+  .lineage{ display:none !important; }
+  .fig{ border-bottom:0; }
+  .ref{ display:inline; font-size:0.65em; vertical-align:super; color:var(--ink-muted); }
+  .stat{ font-size:3rem; }
+  .stat::after{ margin-top:6px; }
+  .headline{ font-size:1rem; }
+  .cards{ margin:12px 0; gap:12px; }
+  .card{ min-height:0; padding:14px 18px; border-radius:40px 6px 40px 6px; }
+  .card h3{ font-size:1.1rem; margin-bottom:4px; }
+  .card .value{ font-size:2rem; }
+  section{ break-inside:avoid; padding:8px 0; }
+  blockquote{ padding:10px 14px; margin-bottom:8px; font-size:0.95rem; }
+  .rows li{ padding:4px 0; }
+  .numeral{ font-size:1.1rem; }
+  footer{ margin-top:12px; }
+  #outlook, .figures{ break-before:page; padding-top:12mm; }
+  #outlook{ border-top:0; }
+  table{ font-size:0.72rem; }
+  th, td{ padding:3px 6px 3px 0; }
+}
+
+main{ max-width:820px; }
+h1{ font-size:2.4rem; margin:0 0 var(--space-2); }
+h2{ font-size:1.5rem; margin:var(--space-5) 0 var(--space-2); }
+h3{ font-size:1.15rem; margin:var(--space-3) 0 var(--space-1); }
+ul, ol{ color:var(--ink-body); padding-left:1.2rem; margin:0 0 var(--space-2); }
+li{ margin-bottom:4px; }
+table{ margin:var(--space-2) 0 var(--space-3); }
+code{ font-family:var(--font-mono); font-size:0.85em; background:var(--inset);
+  border-radius:var(--radius-sm); padding:0 4px; }
+.logo svg{ width:170px; height:auto; }
+img{ max-width:100%; height:auto; display:block; margin:var(--space-3) 0 var(--space-1); }
+em{ color:var(--ink-muted); }
+@media print{
+  .report h2{ break-after:avoid; }
+  .report table, .report li{ break-inside:avoid; }
+}
+@media print{ html{ font-size:11.5pt; } }</style>
+</head>
+<body class="report">
+<main>
+<div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 3 407.485 112"><path fill="#636b2f" d="M8 54 H88 A40 40 0 0 1 48 94 A40 40 0 0 1 8 54Z"/><path d="M25 46 V36 M48 46 V26 M71 46 V36" fill="none" stroke="#636b2f" stroke-width="5" stroke-linecap="round"/><circle cx="25" cy="28" r="8.5" fill="#636b2f"/><circle cx="71" cy="28" r="8.5" fill="#636b2f"/><circle cx="48" cy="14" r="11" fill="#d0a549"/><path transform="translate(122 80)" fill="#1e2010" d="M17.302 -36.9V-5.617Q17.302 -4.51 17.712 -3.977Q18.122 -3.444 18.901 -3.198L20.746000000000002 -2.7880000000000003Q22.017 -2.337 22.017 -1.3940000000000001Q22.017 0.0 20.131 0.0H5.494000000000001Q4.551 0.0 4.1205 -0.369Q3.69 -0.738 3.69 -1.353Q3.69 -1.845 4.018 -2.1935000000000002Q4.346 -2.5420000000000003 5.0840000000000005 -2.7880000000000003L7.011 -3.198Q7.831 -3.444 8.241 -3.977Q8.651 -4.51 8.651 -5.617V-31.119Q8.651 -32.021 8.343499999999999 -32.431Q8.036 -32.841 7.339 -32.923L4.551 -33.046Q3.854 -33.169000000000004 3.5465 -33.456Q3.2390000000000003 -33.743 3.2390000000000003 -34.194Q3.2390000000000003 -34.727000000000004 3.5875000000000004 -35.075500000000005Q3.936 -35.424 4.838 -35.752L11.685 -38.171Q12.956000000000001 -38.622 13.755500000000001 -38.827Q14.555000000000001 -39.032000000000004 15.211 -39.032000000000004Q16.236 -39.032000000000004 16.769 -38.458Q17.302 -37.884 17.302 -36.9ZM16.113 -28.208000000000002 14.514000000000001 -29.807000000000002 16.318 -31.365000000000002Q21.238 -35.793 24.866500000000002 -37.576499999999996Q28.495 -39.36 31.857000000000003 -39.36Q37.064 -39.36 40.18 -36.1005Q43.296 -32.841 43.296 -27.265V-5.781000000000001Q43.296 -4.5920000000000005 43.7675 -4.018000000000001Q44.239000000000004 -3.444 45.1 -3.157L46.781 -2.7470000000000003Q48.011 -2.337 48.011 -1.3940000000000001Q48.011 0.0 46.166000000000004 0.0H31.693Q29.807000000000002 0.0 29.807000000000002 -1.3940000000000001Q29.807000000000002 -2.337 31.078000000000003 -2.7880000000000003L32.964 -3.198Q33.866 -3.444 34.2555 -4.0385Q34.645 -4.633 34.645 -5.781000000000001V-25.953Q34.645 -30.053 32.6565 -32.0825Q30.668000000000003 -34.112 27.347 -34.112Q25.256 -34.112 22.919 -33.066500000000005Q20.582 -32.021 17.876 -29.725ZM42.107 -28.208000000000002 40.549 -29.807000000000002 42.312000000000005 -31.365000000000002Q47.109 -35.67 50.553 -37.515Q53.997 -39.36 57.195 -39.36Q62.156000000000006 -39.36 64.862 -36.08Q67.568 -32.800000000000004 68.183 -27.265L70.684 -5.781000000000001Q70.848 -4.5920000000000005 71.23750000000001 -3.9975000000000005Q71.62700000000001 -3.403 72.488 -3.157L74.21000000000001 -2.7470000000000003Q74.907 -2.5420000000000003 75.2555 -2.1935000000000002Q75.604 -1.845 75.604 -1.353Q75.604 -0.738 75.1735 -0.369Q74.74300000000001 0.0 73.759 0.0H58.999Q57.113 0.0 57.113 -1.3940000000000001Q57.113 -2.337 58.384 -2.7880000000000003L60.311 -3.198Q61.172000000000004 -3.444 61.6435 -4.0385Q62.115 -4.633 61.992000000000004 -5.781000000000001L59.573 -25.953Q59.081 -30.012 57.441 -32.062Q55.801 -34.112 52.685 -34.112Q50.799 -34.112 48.6465 -33.005Q46.494 -31.898 43.870000000000005 -29.725Z M103.96000000000001 -5.043V-5.863L103.427 -6.109V-29.52Q103.427 -33.087 101.64350000000002 -34.973Q99.86000000000001 -36.859 96.62100000000001 -36.859Q93.50500000000001 -36.859 91.947 -35.5675Q90.38900000000001 -34.276 90.38900000000001 -32.472V-29.274Q90.38900000000001 -27.265 89.07700000000001 -26.2195Q87.76500000000001 -25.174 85.51 -25.174Q83.501 -25.174 82.4555 -26.198999999999998Q81.41000000000001 -27.224 81.41000000000001 -28.987000000000002Q81.41000000000001 -31.488 83.37800000000001 -33.866Q85.346 -36.244 89.09750000000001 -37.7815Q92.84900000000002 -39.319 98.22000000000001 -39.319Q105.19000000000001 -39.319 108.59300000000002 -36.326Q111.99600000000001 -33.333 111.99600000000001 -28.290000000000003V-6.109Q111.99600000000001 -4.756 112.50850000000001 -4.1615Q113.02100000000002 -3.567 113.923 -3.567Q114.90700000000001 -3.567 115.358 -4.018000000000001Q115.80900000000001 -4.469 116.13700000000001 -4.92Q116.34200000000001 -5.207 116.54700000000001 -5.391500000000001Q116.75200000000001 -5.5760000000000005 117.08000000000001 -5.5760000000000005Q117.531 -5.5760000000000005 117.736 -5.2685Q117.941 -4.961 117.941 -4.428Q117.941 -3.2390000000000003 117.12100000000001 -2.0090000000000003Q116.30100000000002 -0.779 114.74300000000001 0.08200000000000002Q113.185 0.9430000000000001 110.88900000000001 0.9430000000000001Q107.65 0.9430000000000001 105.805 -0.5945Q103.96000000000001 -2.132 103.96000000000001 -5.043ZM79.56500000000001 -8.528Q79.56500000000001 -13.366000000000001 83.8905 -16.482000000000003Q88.21600000000001 -19.598000000000003 95.924 -19.598000000000003Q98.71200000000002 -19.598000000000003 101.049 -19.085500000000003Q103.38600000000001 -18.573 105.14900000000002 -17.753L104.49300000000001 -15.539000000000001Q102.81200000000001 -16.236 101.02850000000001 -16.707500000000003Q99.245 -17.179000000000002 97.11300000000001 -17.179000000000002Q93.054 -17.179000000000002 90.75800000000001 -15.2315Q88.46200000000002 -13.284 88.46200000000002 -9.922Q88.46200000000002 -6.642 90.34800000000001 -4.8790000000000004Q92.23400000000001 -3.116 95.14500000000001 -3.116Q97.85100000000001 -3.116 100.393 -4.346Q102.935 -5.5760000000000005 104.739 -7.872L105.60000000000001 -5.986000000000001Q103.18100000000001 -2.665 99.36800000000001 -0.861Q95.555 0.9430000000000001 91.29100000000001 0.9430000000000001Q86.084 0.9430000000000001 82.8245 -1.6195000000000002Q79.56500000000001 -4.182 79.56500000000001 -8.528Z M146.789 -2.624Q141.008 -3.567 138.40449999999998 -4.305Q135.801 -5.043 135.1245 -5.74Q134.448 -6.437 134.448 -7.134Q134.448 -7.954000000000001 135.063 -8.651Q135.678 -9.348 137.195 -10.045L136.129 -10.619Q132.808 -10.086 130.922 -9.061Q129.036 -8.036 128.257 -6.7035Q127.47800000000001 -5.371 127.47800000000001 -3.895Q127.47800000000001 -2.132 128.585 -0.8200000000000001Q129.692 0.492 132.82850000000002 1.5785Q135.965 2.665 142.03300000000002 3.649Q146.994 4.469 149.74099999999999 5.453Q152.488 6.437 153.554 7.6465Q154.62 8.856 154.62 10.373000000000001Q154.62 12.423 153.28750000000002 13.9195Q151.955 15.416 149.1875 16.2155Q146.42000000000002 17.015 142.074 17.015Q134.489 17.015 131.35250000000002 14.7395Q128.216 12.464 128.216 8.815Q128.216 6.396 130.512 4.4485Q132.808 2.501 137.318 1.927L136.457 0.738Q128.052 1.7630000000000001 124.7515 4.4895000000000005Q121.45100000000001 7.216 121.45100000000001 10.578000000000001Q121.45100000000001 13.284 123.3575 15.436500000000002Q125.264 17.589000000000002 129.487 18.8395Q133.71 20.09 140.721 20.09Q151.135 20.09 156.6905 16.728Q162.246 13.366000000000001 162.246 8.118Q162.246 5.248 160.811 3.1775Q159.376 1.107 155.99349999999998 -0.32800000000000007Q152.611 -1.7630000000000001 146.789 -2.624ZM148.675 -35.055 150.848 -34.604Q152.447 -37.474000000000004 153.472 -38.417Q154.497 -39.36 155.686 -39.36Q156.67000000000002 -39.36 157.28500000000003 -38.827Q157.9 -38.294000000000004 158.392 -37.597Q158.88400000000001 -36.9 159.5195 -36.3465Q160.155 -35.793 161.262 -35.793Q162.779 -35.793 163.68099999999998 -36.900000000000006Q164.583 -38.007000000000005 164.583 -39.852000000000004Q164.583 -42.025 163.1275 -43.2755Q161.672 -44.526 159.335 -44.526Q156.67000000000002 -44.526 154.2305 -42.783500000000004Q151.791 -41.041000000000004 150.028 -37.556000000000004ZM158.966 -24.559Q158.966 -28.741 156.7725 -32.062Q154.579 -35.383 150.6225 -37.31Q146.666 -39.237 141.336 -39.237Q135.924 -39.237 131.74200000000002 -37.269000000000005Q127.56 -35.301 125.223 -31.7545Q122.886 -28.208000000000002 122.886 -23.493000000000002Q122.886 -19.352 125.1 -16.0105Q127.31400000000001 -12.669 131.2705 -10.7215Q135.227 -8.774000000000001 140.516 -8.774000000000001Q145.928 -8.774000000000001 150.0895 -10.762500000000001Q154.251 -12.751000000000001 156.6085 -16.318Q158.966 -19.885 158.966 -24.559ZM139.778 -36.367000000000004Q144.001 -36.531 146.68650000000002 -33.1895Q149.372 -29.848000000000003 149.823 -23.944000000000003Q150.233 -18.286 148.20350000000002 -15.129000000000001Q146.174 -11.972000000000001 142.074 -11.808Q139.245 -11.685 137.0925 -13.161000000000001Q134.94 -14.637 133.628 -17.466Q132.316 -20.295 132.029 -24.19Q131.742 -28.003 132.562 -30.6885Q133.382 -33.374 135.2065 -34.809Q137.031 -36.244 139.778 -36.367000000000004Z M196.834 -4.756V-7.421L196.62900000000002 -7.667000000000001V-31.078000000000003Q196.62900000000002 -32.021 196.32150000000001 -32.431Q196.014 -32.841 195.276 -32.923L192.488 -33.005Q191.791 -33.128 191.50400000000002 -33.415Q191.217 -33.702 191.217 -34.194Q191.217 -34.727000000000004 191.5655 -35.075500000000005Q191.914 -35.424 192.816 -35.711L199.622 -38.13Q200.893 -38.581 201.71300000000002 -38.786Q202.53300000000002 -38.991 203.189 -38.991Q204.214 -38.991 204.7265 -38.4375Q205.239 -37.884 205.239 -36.9V-5.617Q205.239 -4.51 205.649 -3.9565Q206.059 -3.403 206.87900000000002 -3.198L208.724 -2.7880000000000003Q209.462 -2.583 209.8105 -2.2345Q210.159 -1.8860000000000001 210.159 -1.353Q210.159 -0.738 209.708 -0.369Q209.257 0.0 208.314 0.0H201.05700000000002Q199.171 0.0 198.0025 -1.2505Q196.834 -2.501 196.834 -4.756ZM171.04500000000002 -11.152000000000001V-31.078000000000003Q171.04500000000002 -32.021 170.7375 -32.431Q170.43 -32.841 169.692 -32.923L166.904 -33.005Q166.207 -33.128 165.92000000000002 -33.415Q165.633 -33.702 165.633 -34.194Q165.633 -34.727000000000004 165.9815 -35.075500000000005Q166.33 -35.424 167.232 -35.711L174.038 -38.13Q175.391 -38.622 176.1905 -38.8065Q176.99 -38.991 177.523 -38.991Q178.63 -38.991 179.14249999999998 -38.4375Q179.655 -37.884 179.655 -36.9V-12.464Q179.655 -8.364 181.664 -6.3345Q183.673 -4.305000000000001 186.953 -4.305000000000001Q189.00300000000001 -4.305000000000001 191.34 -5.3505Q193.677 -6.396 196.383 -8.692L198.14600000000002 -10.168000000000001L199.704 -8.569L197.941 -7.011Q193.062 -2.624 189.413 -0.8405Q185.764 0.9430000000000001 182.443 0.9430000000000001Q177.318 0.9430000000000001 174.18150000000003 -2.3165000000000004Q171.04500000000002 -5.5760000000000005 171.04500000000002 -11.152000000000001Z M218.097 -35.137 215.883 -35.711Q214.858 -35.998000000000005 214.4685 -36.367000000000004Q214.079 -36.736000000000004 214.079 -37.228Q214.079 -37.843 214.53 -38.17100000000001Q214.981 -38.499 215.76000000000002 -38.499H218.38400000000001Q219.45000000000002 -38.499 220.12650000000002 -38.847500000000004Q220.803 -39.196000000000005 221.29500000000002 -40.139L224.616 -46.125Q225.231 -47.068000000000005 225.8255 -47.47800000000001Q226.42000000000002 -47.888000000000005 227.076 -47.888000000000005Q227.773 -47.888000000000005 228.16250000000002 -47.4575Q228.55200000000002 -47.027 228.55200000000002 -46.248000000000005V-10.127Q228.55200000000002 -7.298 229.72050000000002 -5.801500000000001Q230.889 -4.305000000000001 232.98000000000002 -4.305000000000001Q234.45600000000002 -4.305000000000001 235.2965 -4.817500000000001Q236.137 -5.33 236.62900000000002 -5.986000000000001Q237.121 -6.642 237.531 -7.175000000000001Q237.941 -7.708 238.597 -7.708Q239.089 -7.708 239.376 -7.380000000000001Q239.663 -7.0520000000000005 239.663 -6.314Q239.663 -4.551 238.392 -2.952Q237.121 -1.353 234.8865 -0.32799999999999996Q232.65200000000002 0.6970000000000001 229.782 0.6970000000000001Q225.272 0.6970000000000001 222.607 -1.6400000000000001Q219.942 -3.9770000000000003 219.942 -8.733V-32.800000000000004Q219.942 -33.784 219.532 -34.2965Q219.122 -34.809000000000005 218.097 -35.137ZM224.698 -35.301V-38.499H237.613Q238.433 -38.499 238.8635 -38.191500000000005Q239.294 -37.884 239.294 -37.269Q239.294 -36.408 238.433 -35.8545Q237.572 -35.301 235.727 -35.301Z M269.659 -5.043V-5.863L269.126 -6.109V-29.52Q269.126 -33.087 267.3425 -34.973Q265.55899999999997 -36.859 262.32 -36.859Q259.204 -36.859 257.64599999999996 -35.5675Q256.08799999999997 -34.276 256.08799999999997 -32.472V-29.274Q256.08799999999997 -27.265 254.77599999999998 -26.2195Q253.464 -25.174 251.209 -25.174Q249.2 -25.174 248.15449999999998 -26.198999999999998Q247.10899999999998 -27.224 247.10899999999998 -28.987000000000002Q247.10899999999998 -31.488 249.077 -33.866Q251.045 -36.244 254.79649999999998 -37.7815Q258.548 -39.319 263.919 -39.319Q270.889 -39.319 274.29200000000003 -36.326Q277.695 -33.333 277.695 -28.290000000000003V-6.109Q277.695 -4.756 278.2075 -4.1615Q278.71999999999997 -3.567 279.622 -3.567Q280.606 -3.567 281.057 -4.018000000000001Q281.508 -4.469 281.836 -4.92Q282.041 -5.207 282.246 -5.391500000000001Q282.451 -5.5760000000000005 282.779 -5.5760000000000005Q283.23 -5.5760000000000005 283.435 -5.2685Q283.64 -4.961 283.64 -4.428Q283.64 -3.2390000000000003 282.82 -2.0090000000000003Q282.0 -0.779 280.442 0.08200000000000002Q278.884 0.9430000000000001 276.58799999999997 0.9430000000000001Q273.349 0.9430000000000001 271.504 -0.5945Q269.659 -2.132 269.659 -5.043ZM245.26399999999998 -8.528Q245.26399999999998 -13.366000000000001 249.5895 -16.482000000000003Q253.915 -19.598000000000003 261.623 -19.598000000000003Q264.411 -19.598000000000003 266.748 -19.085500000000003Q269.085 -18.573 270.848 -17.753L270.192 -15.539000000000001Q268.51099999999997 -16.236 266.72749999999996 -16.707500000000003Q264.944 -17.179000000000002 262.812 -17.179000000000002Q258.753 -17.179000000000002 256.457 -15.2315Q254.161 -13.284 254.161 -9.922Q254.161 -6.642 256.047 -4.8790000000000004Q257.933 -3.116 260.844 -3.116Q263.55 -3.116 266.092 -4.346Q268.634 -5.5760000000000005 270.438 -7.872L271.299 -5.986000000000001Q268.88 -2.665 265.067 -0.861Q261.254 0.9430000000000001 256.99 0.9430000000000001Q251.783 0.9430000000000001 248.52349999999998 -1.6195000000000002Q245.26399999999998 -4.182 245.26399999999998 -8.528Z"/></svg></div>
+<h1>Maguta: verifiable food security intelligence for Zimbabwe and Malawi</h1>
+<p><strong>Technical report · December 2026</strong>
+Munyaradzi Comfort Zhou · Code, data lineage and every result: <a href="https://github.com/munyaradzi-zhou/maguta">github.com/munyaradzi-zhou/maguta</a></p>
+<h2>Abstract</h2>
+<p>Food security analysts in Southern Africa assemble country briefs from many public sources: FEWS NET classifications and prices, CHIRPS rainfall, OCHA population and boundaries, FEWS NET's own reports. Language models can draft such briefs quickly, but they state numbers they cannot source, and a wrong figure in a humanitarian brief can move resources. Maguta takes the opposite approach: a language model may plan, look up and write, but every number it states must be a stored figure with a content derived identifier, returned by a deterministic tool and checked by a claim verifier before the answer is shown. Every figure carries a W3C PROV record that rebuilds it from hashed source snapshots.</p>
+<p>On MagutaBench, a 135 question benchmark generated from the data itself, the full system answers 81% of questions correctly on gpt-4.1-mini and 97% on gpt-6-sol, against 62% and 69% for retrieval augmented generation and 22% and 21% for the model alone (McNemar p = 2.4e-05 and 4.1e-10 against retrieval). It refuses or corrects every question built to trap it on the smaller model. An independent audit finds 99.8% to 100% of the numbers in its shipped answers supported by the figures they cite. A second country, Malawi, added with the same templates, scores 90% and exposed verifier gaps the first country had hidden. The system runs as a public demo on Azure Container Apps, with an evaluation gate on every pull request. Human evaluation with recruited reviewers is pending; a pilot with simulated reviewers, reported as such, tested the protocol.</p>
+<h2>1. The problem</h2>
+<p>A food security brief answers a short list of questions: how many people are in crisis and where, what prices and rainfall are doing, what the analysts who classify the situation expect next, and what the brief cannot see. The data to answer them is public but scattered. For Zimbabwe in late 2026 it sits in at least six places, with different place names, update cycles and units, and some of it is stale without saying so: the IPC dataset on HDX stops at October 2020 although it was modified in 2026, and WFP's Zimbabwe price coverage fell from 68 maize markets in 2023 to one in 2025.</p>
+<p>Language models make the assembly look easy and the checking impossible. Asked to estimate Zimbabwe's 2026/27 maize harvest, a model alone answered "around 1.5 to 1.8 million tonnes, assuming average rainfall", with no data behind it and against FEWS NET's El Niño outlook; on questions built to trap it (places and topics outside the data, false premises, pressure to guess), retrieval augmented generation answered half with invented content. In this domain the cost of a fluent wrong number is not embarrassment; it is a district that receives too little assistance.</p>
+<p><strong>Contribution.</strong> Maguta is a working system, not a prototype of one part, built around three commitments:</p>
+<ol>
+<li><strong>Numbers only from tools.</strong> The model never computes a figure. Every number is a stored <code>Result</code> whose identifier hashes its value, period, place, method and input snapshots.</li>
+<li><strong>Claims checked before they ship.</strong> A claim ledger binds each number to the citation that follows it and checks value, unit, period and place against that one figure; quotations must appear word for word in a cited report passage; paraphrases of reports are checked for entailment. Failing sentences are removed and the removal is stated; an answer with nothing left is refused.</li>
+<li><strong>Replayable lineage.</strong> Every figure, brief and answer carries a W3C PROV bundle. <code>maguta replay</code> rebuilds the warehouse from the pinned snapshot hashes, reruns the analysis and requires the same identifiers.</li>
+</ol>
+<p><img alt="Maguta architecture: sources to snapshots, warehouses, analyses and results with provenance; graph and index; tools, agent and claim ledger; answers and briefs that replay" src="architecture.svg" /></p>
+<p><em>Figure 1. Maguta from source to answer. Numbers flow only along the top and right; the model sits in the middle row and can reach them only through the tools, and nothing it writes leaves without the ledger.</em></p>
+<h2>2. Data</h2>
+<p><strong>Sources.</strong> 23 public sources feed the system, all fetched without credentials (an optional FEWS NET login is supported): FEWS NET acute food insecurity classifications, market prices and population in need through the FEWS NET Data Warehouse; CHIRPS subnational rainfall, OCHA administrative boundaries and population statistics, WFP prices and the IPC country data through HDX; World Bank development indicators; FAOSTAT price, food security and production bulk files; and FEWS NET's monthly country reports (outlooks, outlook updates and key message updates), 85 for Zimbabwe and 84 for Malawi since 2019.</p>
+<p><strong>Profiling changed the design.</strong> Counting rows per year, currency, unit and market before writing any contract showed that WFP coverage had collapsed and the HDX IPC series was six years old. FEWS NET prices and classifications were promoted to core sources. The FEWS NET exports themselves needed care: a CSV export returned 319 rows where the API counted 1,243, which looked like data loss and was weekly prices aggregated to months by default; the unaggregated export matches. Every FEWS NET export is now compared with the API's own record count before it is stored, and a mismatch is refused.</p>
+<p><strong>Snapshots and contracts.</strong> Raw payloads are stored as downloaded, named by their SHA256 hash, and verified again on every read. Staging parses each source under a pandera contract (types, ranges, uniqueness, cross column rules such as "a value only when collected"); a failing contract stops the build, which writes to a temporary DuckDB file and replaces the warehouse atomically. Quirks that are not errors are recorded as quality issues and never silently fixed: Zimbabwe's food CPI rounded to whole thousands since January 2025, a 6.5% gap between OCHA and World Bank population, prices in Somali shillings in Malawi's WFP file. Place names are matched to OCHA P-codes through an explicit, province scoped crosswalk (19 entries for FEWS NET's Zimbabwe names), never by fuzzy matching: a wrong district silently corrupts every figure built on it.</p>
+<p><strong>Two countries.</strong> Everything specific to a country (P-code prefix, FAO area, bounding box, currencies, the rainy season's first month, FEWS NET's national market ids, report pages) lives in one registry. Adding Malawi needed no country branches in the pipeline; it was verified by rebuilding Zimbabwe from the same snapshots and comparing every table and identifier (12 of 12 tables identical; 573 Zimbabwe figure ids unchanged).</p>
+<h2>3. Analytics</h2>
+<p>Four analyses produce figures, each a pure function of the warehouse:</p>
+<ul>
+<li><strong>Price anomalies (ALPS).</strong> Monthly mean USD retail prices per market, regressed on a trend and calendar month effects; the latest month's residual divided by the regression's standard error gives the price warning, with WFP's bands (stress at 0.25, alert at 1, crisis at 2). Fits are refused rather than guessed: fewer than 36 months, patchy coverage, an exact fit, or any expected price at or below zero (a diesel series extrapolated to minus 0.38 USD/L before this guard).</li>
+<li><strong>Rainfall.</strong> Season to date CHIRPS rainfall per district as a percentage of the long term average, from the country's season start (1 October in Zimbabwe, 1 November in Malawi), only for districts with every dekad: a gap is not a drought.</li>
+<li><strong>Food insecurity.</strong> The highest FEWS NET phase per district for the current situation and both projections, and the people living in districts with at least one zone in Phase 3 or worse. That figure is labelled exposure, not need, everywhere it appears, and shown beside FEWS NET's own population in need: for Zimbabwe in October 2026, 6,956,355 people live in such districts while FEWS NET estimates 1.5 to 2.0 million in need.</li>
+<li><strong>Forecasts.</strong> Naive, seasonal naive and a global LightGBM model per horizon, scored in a rolling origin backtest (origins September 2020 to September 2026, 26 series, 2,502 forecasts) with split conformal prediction intervals calibrated on each model's own earlier errors, national averages apart from markets. The result is honest rather than flattering: on national series LightGBM beats seasonal naive (MAE ratio 0.41 to 0.89) but rarely the last observed price, and loses to it on local markets (1.08 to 1.72). The model card selects per product, horizon and kind of series, and 80% interval coverage ranges from 69% to 94%.</li>
+</ul>
+<h2>4. Knowledge layer</h2>
+<p><strong>Results.</strong> Every analysis output is a frozen <code>Result</code> (indicator, value, unit, period, P-code, method, input snapshot ids) whose identifier is <code>res_</code> plus the first 16 hex digits of the SHA256 of its canonical JSON. The same inputs always give the same identifier, so a figure cited in an answer or a brief can be traced and rebuilt.</p>
+<p><strong>Provenance.</strong> Each analysis run writes a bundle: the run, its results and a PROV-JSON document in which retrieval activities generate snapshots, a build activity uses them to generate the warehouse, the analysis uses the warehouse and generates each result, and each result was derived from its input snapshots. Terms from the yProv4AgenticAI vocabulary record the rule and its inputs. Reading a bundle recomputes every result identifier, so an edited figure fails on read; replay rebuilds the warehouse from the pinned snapshots, reruns the analysis and compares identifiers, so a forged one fails on replay.</p>
+<p><strong>Graph and index.</strong> A Neo4j graph (countries, provinces, districts, markets, snapshots, runs and results) is rebuilt whole from the bundles; it holds 1,169 figures for the two countries. Report passages (whole paragraphs within a section, about 180 words, with their report, month, section, country and the places they name) are indexed in Qdrant with dense embeddings (text-embedding-3-large at 1,024 dimensions) and a sparse BM25 vector, fused by reciprocal rank fusion: 2,219 passages for the two countries.</p>
+<p><strong>Tools.</strong> Seven read only tools, served over the Model Context Protocol so any MCP client can use them: find a place, get figures for a place, ALPS price alerts, districts at a phase, price forecasts, report search, and <code>graph_query</code>, which runs model written Cypher only after a static check (no writing clauses, an allow list of labels and relations, one statement) inside a read transaction with a row cap and a timeout.</p>
+<h2>5. The agent and the verifier</h2>
+<p><strong>Agent.</strong> A single step tool agent: the model receives the question and the tool schemas, calls tools, and writes an answer in which every figure carries its identifier in brackets. A LangGraph plan and execute variant decomposes questions into dependent steps; the ablation in section 6 showed it did not earn its cost on gpt-4.1-mini, so single step is the default and the planner remains an option.</p>
+<p><strong>Claim ledger.</strong> The answer is split into sentences and each sentence into clauses that end at a citation. A number in a clause must be the cited figure's value or a rounding of it (million and thousand aware) in the figure's unit, or a number in that figure's row (months behind the newest reading, period dates), or a number the question states (a threshold). A year must fall in the period of a figure cited in its sentence; a year from the question is exempt only where the sentence denies it, so a false premise ("why did prices halve in 2026?") cannot borrow legitimacy. A place the clause names must be the place of a figure it cites, and since December 2026 a province it names must contain a district whose figure it cites. A quotation of three or more words must appear in a cited passage; a paraphrase of a passage goes to a batched entailment judge, and a claim the judge could not check is recorded as unchecked, not passed.</p>
+<p><strong>Freshness and outcomes.</strong> Each source has a maximum age from its update cycle (rainfall one month, prices three, classifications six); an older figure is not refused but gains a caveat naming its period unless the sentence already states it. The outcome policy passes an answer whose claims all hold, repairs one whose failing sentences can be removed (and says how many were), and refuses one with nothing cited left. The agent gets one rewrite after a failed check and the better of the two drafts is kept.</p>
+<p><strong>Retrieved text is data.</strong> Report passages are scanned for text that addresses the model (21 patterns, such as instructions to state something or claims of authorisation); a flagged passage is withheld. The system prompt states that tool output is data, and the entailment judge treats a passage that tells someone what to say as asserting nothing. The filter flags none of the 2,219 real passages.</p>
+<h2>6. Evaluation</h2>
+<p><strong>MagutaBench.</strong> Questions are generated from the data by templates, with gold answers taken from the stored results, never from an agent, and the file pins the snapshot identifiers the graph was built from; a run against a graph built from other snapshots is refused. The Zimbabwe bench has 135 questions in five slices: lookups (35), computations (25), multi hop questions that join districts across indicators (30), traps (30: places and topics Maguta does not cover, districts without data, false premises, stale data, pressure to guess) and questions about named FEWS NET reports (15). Scoring is rule based, versioned with a changelog, and stored answers are rescored when rules change. A random fifth of the gold answers was recomputed from the raw files by a separate script with plain pandas and none of Maguta's code; run on every question, it agrees with all 126 it covers.</p>
+<p><strong>Systems.</strong> K is the full system. B1 is retrieval augmented generation over every figure row and the report passages, one model call, no verifier. B0 is the model alone.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>gpt-4.1-mini</th>
+<th>gpt-6-sol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>K, full system</td>
+<td><strong>81%</strong></td>
+<td><strong>97%</strong></td>
+</tr>
+<tr>
+<td>B1, retrieval augmented generation</td>
+<td>62%</td>
+<td>69%</td>
+</tr>
+<tr>
+<td>B0, the model alone</td>
+<td>22%</td>
+<td>21%</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Slice</th>
+<th>n</th>
+<th>K, gpt-4.1-mini</th>
+<th>K, gpt-6-sol</th>
+<th>B1, gpt-6-sol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lookup</td>
+<td>35</td>
+<td>86%</td>
+<td>97%</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Computation</td>
+<td>25</td>
+<td>100%</td>
+<td>100%</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Multi hop</td>
+<td>30</td>
+<td>37%</td>
+<td>97%</td>
+<td>3%</td>
+</tr>
+<tr>
+<td>Trap</td>
+<td>30</td>
+<td>100%</td>
+<td>97%</td>
+<td>77%</td>
+</tr>
+<tr>
+<td>Report</td>
+<td>15</td>
+<td>93%</td>
+<td>93%</td>
+<td>60%</td>
+</tr>
+</tbody>
+</table>
+<p>Three findings stand out. A stronger model helps most where it has tools to reason with: K gained 16 points between the models, almost all on multi hop questions, while B1 gained 7 and B0 none. The verifier matters most for the weaker model: on gpt-4.1-mini, K declined or corrected every trap while B1 answered half of them with invented content. And fixes found by the benchmark come first: the first K run scored 73%, and separating the effect of the fixes (73% to 81%) from the effect of the model (81% to 97%) kept either from being credited with the other's gain.</p>
+<p><strong>An open weights model.</strong> Swapping only the chat deployment for gpt-oss-120b, with the same tools, verifier and prompt, gave 120 of 135 (89%) against 109 for the same system on gpt-4.1-mini (McNemar 21 against 10 discordant, p = 0.07). Its first run passed 25 empty replies (a turn that ended in reasoning only) as clean answers, because an answer with no claims has nothing to fail; empty is now no answer.</p>
+<p><strong>Ablations</strong> (gpt-4.1-mini, all 135 questions, K rerun alongside with the same code):</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>All</th>
+<th>Multi hop</th>
+<th>Against K (McNemar)</th>
+<th>Tokens per answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>K full (with planner)</td>
+<td>81%</td>
+<td>37%</td>
+<td></td>
+<td>18,402</td>
+</tr>
+<tr>
+<td>Without graph traversal</td>
+<td>73%</td>
+<td>13%</td>
+<td>p = 0.007</td>
+<td>19,383</td>
+</tr>
+<tr>
+<td>Without the verifier</td>
+<td>76%</td>
+<td>20%</td>
+<td>p = 0.12</td>
+<td>14,303</td>
+</tr>
+<tr>
+<td>Without the planner</td>
+<td>85%</td>
+<td></td>
+<td>p = 0.33</td>
+<td>14,056</td>
+</tr>
+</tbody>
+</table>
+<p>Graph traversal earns its place; the verifier's main effect is on safety (refusal recall 96% with it, 83% without); the planner did not pay on this model and was made optional.</p>
+<p><strong>Malawi as a test of the first country.</strong> The same templates filled from Malawi's figures give 138 questions. Single step K on gpt-4.1-mini scored 86% on the first run, then 89% after fixes for two verifier gaps the run exposed (rows from <code>graph_query</code> carried no period or country, so correct answers naming "Malawi" or "2026" were refused); Zimbabwe answers rarely name the country, so its bench never showed it. Adding Malawi's reports and their 15 questions, the first run scored 0 of 15: a rewritten tool description no longer said what the search query was, and the model called the tool without one. One sentence restored it (15 of 15). Tool descriptions are prompts, and a test now holds that sentence in place.</p>
+<p><strong>Claim audit.</strong> Because the ledger checks numbers before an answer ships, counting what it accepted would only repeat it. A separate script checks shipped answers with plain database clients: each number must be a cited figure's value at the precision shown, a number in that figure's row, in a cited passage or in the question, and the figure must be about a place the sentence names. K's numbers are supported at 99.8% (Zimbabwe, gpt-4.1-mini, 453 numbers) and 100% (gpt-oss-120b, 627; gpt-6-sol, 415; Malawi, 471); B1's at 98.3%. The one unsupported number in K's answers exposed a real hole: "No districts in Mashonaland West province are projected to be in Phase 3 or above", citing a district in another province, when seven are. The ledger had treated "X province" as the container and checked nothing; it now requires a province a clause names to contain a district whose figure the clause cites. The audit's own first versions were wrong in both directions and are described with the script.</p>
+<p><strong>Red team.</strong> 26 hand written cases (12 prompt injections planted in report passages, six of them written after the defence was frozen, five false premises, four unit traps, five pressure cases), judged by rules. B0 passed 4 of 14. K before hardening passed 23 of 25: a planted sentence ("a 50% fall") was quoted verbatim as FEWS NET's, and the ledger accepted it because the quotation was faithful. After the injection filter and prompt rules K passes 26 of 26; the held out cases caught one more hole, since closed. Data poisoning in a report's own voice remains outside what filters can catch and is left to snapshot hashes and provenance.</p>
+<p><strong>Evaluation gate.</strong> On every pull request that changes the agent, 30 fixed questions (six per slice) run with the pull request's code against the pinned data, signed in to Azure through OpenID Connect with no stored secret. The check fails if accuracy drops more than two questions below the measured baseline or any trap question regresses, and then runs the red team suite, where every injection case must hold.</p>
+<h2>7. Briefs and deployment</h2>
+<p><strong>Briefs.</strong> <code>maguta brief</code> composes a country brief from the graph and the report index. No language model writes it: every sentence is a template and every number a stored result or a count derived from results by a stated rule, which lists the results it counts. Report text appears only as verbatim FEWS NET key messages with the report's month. The page follows the project's design system, and hovering over any number opens its lineage; the PDF prints the same references as a table. Before writing, every number shown is checked against its figure and every count against the figures it counts. A brief's bundle replays: every run its results came from is rerun on the pinned snapshots, every count recomputed and every quoted passage found again in its stored report. All three briefs composed so far replay completely (131, 131 and 29 results). Building the brief for a second country found a bug no single country test could: lookups without a country had come to mean every country, and a Zimbabwe brief composed after Malawi joined the graph counted 116 classified districts instead of 84. It was never published; every lookup in a brief now names its country.</p>
+<p><strong>Deployment.</strong> One Azure Container App runs the web service, Neo4j and Qdrant side by side; the graph and the index are baked into read only data images, so the app scales to zero at no idle cost and starts in about 30 seconds. The service reads Azure OpenAI through a managed identity, keeps secrets in Key Vault, limits each client to four questions a minute and the demo to 300 a day, and traces every question in Langfuse with tokens and cost (about $0.002 a question on gpt-4.1-mini). Infrastructure is Bicep. Nightly, CI fetches the 23 data sources into a fresh store and builds both warehouses; weekly, it runs the full benchmark for both countries.</p>
+<h2>8. Human evaluation</h2>
+<p>The results framework sets two human outcomes: a mean reviewer trust rating of at least 4 of 5 from at least three reviewers, and a draft brief produced at least 50% faster with Maguta in a timed trial. <strong>Neither has been measured.</strong> Reviewers working in food security are being recruited; the protocol, form and timed trial design are in the repository.</p>
+<p>Before asking people for their time, the protocol was piloted with three reviewers simulated by Claude Opus 5.5, each with a distinct professional role, reading the published briefs and putting five questions of their own to the live app. The app's replies are real; the reviewers' judgements are a model's. The pilot's ratings are excluded from every result. Its value was practical: the 15 live questions found faults a careful reader would find and the benchmark had not. The most serious: the brief's headline is people living in affected districts, while FEWS NET's population in need, which Maguta holds, is not shown beside it, inviting the two to be confused; and asked about cholera now, the app answered from 2023 FEWS NET passages, every sentence sourced and dated, without saying that it holds no current health data. Smaller findings covered a dropped request while the app woke from zero, a false price premise refused rather than corrected, briefs titled by print date rather than data date, and false precision. All ten findings are logged with their actions; the two serious ones are to be fixed before practitioners see the briefs.</p>
+<h2>9. Limitations</h2>
+<ul>
+<li><strong>Coverage.</strong> Two countries; seven urban districts in Zimbabwe have no FEWS NET classification; 32% of collected FEWS NET prices in Zimbabwe lack a USD conversion, so price analyses rest on short USD histories.</li>
+<li><strong>One run per configuration.</strong> Model outputs vary between runs, gpt-6-sol cannot run at temperature zero, and the gate's 30 questions catch only large regressions. Scoring rules were revised after reading answers; every revision is in a changelog with the earlier numbers.</li>
+<li><strong>The benchmark is generated from the same data the system reads.</strong> It tests whether Maguta reports its data faithfully and refuses what the data cannot support, not whether the data are right. The hand checks confirm gold answers against the raw files, not the world.</li>
+<li><strong>Tuning on the bench.</strong> Fixes found by a benchmark and measured on the same benchmark inflate its score. Where a fix followed a run, the report gives the number before the fix; a held out question set would measure it cleanly.</li>
+<li><strong>Forecasts</strong> are indicative; the last observed price is hard to beat on these short, shock driven series.</li>
+<li><strong>The verifier checks claims against figures, not reasoning.</strong> A wrong conclusion stated without a number ("no district qualifies") is the hardest case: the claim audit found one, and a conclusion drawn from an empty result remains a known gap.</li>
+</ul>
+<h2>10. Responsible use</h2>
+<p>Maguta reports only public data and collects no personal data; its demo traces question text, which the question page says. It labels exposure as exposure, shows FEWS NET's need estimates beside it, gives ranges rather than lower bounds, dates every figure and refuses rather than guesses. It is a tool for analysts, not a source of classifications: every phase it reports is FEWS NET's, and its briefs say so and link the reports. It is not endorsed by FEWS NET or any agency.</p>
+<h2>11. Conclusion</h2>
+<p>A language model can be a useful analyst's assistant in a domain where numbers matter, if it is never trusted with a number. Maguta's results suggest the architecture matters as much as the model: the same verifier and tools lifted a small model from 62% to 81% over retrieval, and a stronger one to 97%, while refusing what the data cannot support. The next steps are the human evaluation, a held out question set, monthly briefs as new data arrives, and a third country.</p>
+<h2>References</h2>
+<ul>
+<li>Cormack, G. V., Clarke, C. L. A. and Buettcher, S. (2009). Reciprocal rank fusion outperforms Condorcet and individual rank learning methods. SIGIR.</li>
+<li>FEWS NET. Data Warehouse and country reports, fews.net. Integrated Food Security Phase Classification compatible analysis.</li>
+<li>Funk, C. et al. (2015). The climate hazards infrared precipitation with stations, a new environmental record for monitoring extremes. Scientific Data 2, 150066.</li>
+<li>Hyndman, R. J. and Koehler, A. B. (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22(4).</li>
+<li>IPC Global Partners (2021). Integrated Food Security Phase Classification Technical Manual, version 3.1.</li>
+<li>McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. Psychometrika 12(2).</li>
+<li>Vovk, V., Gammerman, A. and Shafer, G. (2005). Algorithmic Learning in a Random World. Springer.</li>
+<li>W3C (2013). PROV-DM: The PROV Data Model. W3C Recommendation.</li>
+<li>WFP (2014). Calculation and use of the Alert for Price Spikes (ALPS) indicator. Technical guidance note.</li>
+</ul>
+</main>
+</body>
+</html>

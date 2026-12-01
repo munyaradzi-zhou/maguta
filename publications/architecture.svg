@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="Maguta architecture: sources to snapshots, warehouse, analyses, results with provenance, graph and report index, tools, agent, claim ledger, answers and briefs" font-family="Figtree, Helvetica, Arial, sans-serif" font-size="12">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#636B2F"/></marker></defs>
+  <g fill="#FAF9F1" stroke="#B9B59C">
+    <rect x="10" y="20" width="130" height="56" rx="10"/>
+    <rect x="165" y="20" width="130" height="56" rx="10"/>
+    <rect x="320" y="20" width="130" height="56" rx="10"/>
+    <rect x="475" y="20" width="130" height="56" rx="10"/>
+    <rect x="630" y="20" width="120" height="56" rx="10"/>
+  </g>
+  <g fill="#BAC095" stroke="none">
+    <rect x="630" y="122" width="120" height="56" rx="10"/>
+    <rect x="475" y="122" width="130" height="56" rx="10"/>
+    <rect x="320" y="122" width="130" height="56" rx="10"/>
+  </g>
+  <g fill="#E8D29A" stroke="none">
+    <rect x="165" y="122" width="130" height="56" rx="10"/>
+    <rect x="10" y="122" width="130" height="56" rx="10"/>
+  </g>
+  <g fill="#D7CBDA" stroke="none">
+    <rect x="10" y="224" width="285" height="56" rx="10"/>
+    <rect x="320" y="224" width="430" height="56" rx="10"/>
+  </g>
+  <g fill="#1E2010" text-anchor="middle">
+    <text x="75" y="44" font-weight="600">23 public sources</text><text x="75" y="62" font-size="10" fill="#45482A">FEWS NET, CHIRPS, OCHA</text>
+    <text x="230" y="44" font-weight="600">Snapshots</text><text x="230" y="62" font-size="10" fill="#45482A">hashed, verified on read</text>
+    <text x="385" y="44" font-weight="600">Warehouses</text><text x="385" y="62" font-size="10" fill="#45482A">contracts, per country</text>
+    <text x="540" y="44" font-weight="600">Analyses</text><text x="540" y="62" font-size="10" fill="#45482A">ALPS, rain, phases, forecasts</text>
+    <text x="690" y="44" font-weight="600">Results</text><text x="690" y="62" font-size="10" fill="#45482A">res_ ids, PROV</text>
+    <text x="690" y="146" font-weight="600">Graph and index</text><text x="690" y="164" font-size="10" fill="#45482A">Neo4j, Qdrant hybrid</text>
+    <text x="540" y="146" font-weight="600">Seven MCP tools</text><text x="540" y="164" font-size="10" fill="#45482A">read only, with ids</text>
+    <text x="385" y="146" font-weight="600">Agent</text><text x="385" y="164" font-size="10" fill="#45482A">calls tools, writes</text>
+    <text x="230" y="146" font-weight="600">Claim ledger</text><text x="230" y="164" font-size="10" fill="#45482A">value, unit, period, place</text>
+    <text x="75" y="146" font-weight="600">Pass, repair or refuse</text><text x="75" y="164" font-size="10" fill="#45482A">freshness caveats</text>
+    <text x="152" y="248" font-weight="600">Answers on the web and over MCP</text><text x="152" y="266" font-size="10" fill="#45482A">every number cited and checked</text>
+    <text x="535" y="248" font-weight="600">Briefs written by code, and replay</text><text x="535" y="266" font-size="10" fill="#45482A">maguta replay rebuilds any figure, brief or answer from its snapshots</text>
+  </g>
+  <g stroke="#636B2F" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M140,48 H163"/><path d="M295,48 H318"/><path d="M450,48 H473"/><path d="M605,48 H628"/>
+    <path d="M690,76 V120"/><path d="M630,150 H607"/><path d="M475,150 H452"/><path d="M320,150 H297"/><path d="M165,150 H142"/>
+    <path d="M75,178 V222"/><path d="M690,178 V222"/>
+  </g>
+</svg>
