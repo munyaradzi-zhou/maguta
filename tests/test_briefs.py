@@ -20,6 +20,7 @@ from maguta.briefs import pdf
 from maguta.briefs.compose import Fig, compose
 from maguta.briefs.html import render
 from maguta.briefs.summary import MAX_CHARS, check, summary
+from maguta.country import MALAWI
 from maguta.provenance.brief import BRIEF_FORMAT, brief_id, write_brief_bundle
 from maguta.tools.lookups import Lookups
 
@@ -171,8 +172,9 @@ class FakeLookups(Lookups):
 
 
 class FakeReports:
-    def __init__(self) -> None:
+    def __init__(self, country: str = "ZW") -> None:
         self.months: list[date | None] = []
+        self.country = country
 
     def search(
         self,
@@ -184,9 +186,108 @@ class FakeReports:
         month: date | None = None,
         country: str | None = None,
     ) -> list[dict[str, Any]]:
-        assert country == "ZW"  # the brief is about Zimbabwe
+        assert country == self.country  # the countries' reports share one index
         self.months.append(month)
         return PASSAGES if month == date(2026, 10, 1) else []
+
+
+# Malawi in the same graph: a lookup without a country returns both
+MW_RAIN = {"period_start": "2026-11-01", "period_end": "2026-11-20"}
+MALAWI_ROWS: dict[str, list[dict[str, Any]]] = {
+    "fews_net.max_zone_phase.cs": [
+        _row("res_00000000000000c1", "fews_net.max_zone_phase.cs", 3, "Balaka", "MW301"),
+        _row("res_00000000000000c2", "fews_net.max_zone_phase.cs", 2, "Mzimba", "MW107"),
+    ],
+    "fews_net.max_zone_phase.ml2": [
+        _row("res_00000000000000c3", "fews_net.max_zone_phase.ml2", 3, "Balaka", "MW301"),
+    ],
+    "rainfall.season_to_date_pct_of_average": [
+        _row(
+            "res_00000000000000c4",
+            "rainfall.season_to_date_pct_of_average",
+            41.6,
+            "Mwanza",
+            "MW311",
+            **MW_RAIN,
+        ),
+        _row(
+            "res_00000000000000c5",
+            "rainfall.season_to_date_pct_of_average",
+            120.0,
+            "Balaka",
+            "MW301",
+            **MW_RAIN,
+        ),
+    ],
+}
+MALAWI_EXPOSURE = {
+    s: _row(
+        f"res_00000000000000d{i}",
+        f"population.in_districts_with_phase3plus_zone.{s}",
+        v,
+        "Malawi",
+        "MW",
+    )
+    for i, (s, v) in enumerate((("cs", 1765070.0), ("ml1", 5418017.0), ("ml2", 4429832.0)))
+}
+MALAWI_ALERTS = [  # highest first, as price_alerts returns them
+    _row(
+        f"res_00000000000000g{i}",
+        "alps.maize_grain_white",
+        v,
+        "Nsanje",
+        "MW313",
+        market=market,
+        category="Normal",
+        months_behind_newest=0,
+    )
+    for i, (market, v) in enumerate(
+        (
+            ("Nsanje, Nsanje Boma", 0.61),
+            ("Phalombe", 0.19),
+            ("Bangula", 0.03),
+            ("Chikwawa", 0.01),
+            ("Jenda", -0.01),
+            ("Liwonde", -0.2),
+            ("Ngabu", -0.3),
+        )
+    )
+]
+
+
+def _keep(rows: Iterable[dict[str, Any]], country: str | None) -> list[dict[str, Any]]:
+    return [r for r in rows if country is None or str(r["pcode"]).startswith(country)]
+
+
+class TwoCountryLookups(FakeLookups):
+    def figures(self, pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
+        rows = MALAWI_EXPOSURE if pcode == "MW" else EXPOSURE
+        return [r for r in rows.values() if indicator is None or r["indicator"] == indicator]
+
+    def by_indicator(self, indicator: str, country: str | None = None) -> list[dict[str, Any]]:
+        both = super().by_indicator(indicator) + MALAWI_ROWS.get(indicator, [])
+        return _keep(both, country)
+
+    def price_alerts(
+        self, product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
+        return _keep(ALERTS + MALAWI_ALERTS, country)
+
+    def forecasts(
+        self,
+        product: str = "maize_grain",
+        pcode: str | None = None,
+        country: str | None = None,
+    ) -> list[dict[str, Any]]:
+        return _keep(FORECASTS, pcode or country)  # Malawi's national market has none
+
+    def districts(self, country: str | None = None) -> list[dict[str, Any]]:
+        malawi = [
+            {"pcode": "MW301", "name": "Balaka", "province": "Southern"},
+            {"pcode": "MW107", "name": "Mzimba", "province": "Northern"},
+            {"pcode": "MW311", "name": "Mwanza", "province": "Southern"},
+        ]
+        return _keep(super().districts() + malawi, country)
 
 
 def _brief() -> Any:
@@ -214,6 +315,34 @@ def test_compose_builds_every_section_from_figures() -> None:
     assert reports.months[:2] == [date(2026, 11, 1), date(2026, 10, 1)]  # newest month first
     assert any("Mvurwi" in g for g in brief.gaps)
     assert any("Harare, Mbare dates from April 2022, 54 months" in g for g in brief.gaps)
+
+
+def test_a_brief_keeps_to_its_country_in_a_two_country_graph() -> None:
+    # Before the brief took a country, its lookups returned Malawi's districts too: the
+    # Zimbabwe brief composed from the two country graph counted 116 classified, not 84.
+    brief = compose(TwoCountryLookups(), FakeReports(), AS_OF)
+    assert brief.country == "Zimbabwe"
+    assert not [f for f in brief.figures.values() if str(f.get("pcode", "")).startswith("MW")]
+    assert brief.cards[0].caption == "of 3 classified, October 2026"
+    assert check(brief) == []
+
+
+def test_malawi_brief() -> None:
+    brief = compose(TwoCountryLookups(), FakeReports("MW"), AS_OF, MALAWI)
+    assert brief.country == "Malawi"
+    assert brief.stat == Fig("res_00000000000000d0", "1,765,070")
+    assert {str(f["pcode"])[:2] for f in brief.figures.values() if "pcode" in f} == {"MW"}
+    assert "lean season" not in "".join(map(str, brief.headline))  # Zimbabwe's phrase
+    text = brief.text()
+    assert "From 1 to 20 November 2026, 1 [" in text  # Malawi's season starts in November
+    # five named, highest first; a market's comma does not split the list
+    assert "Nsanje Boma (Nsanje) 0.61 [res_00000000000000g0], Phalombe" in text
+    assert "Jenda -0.01 [res_00000000000000g4], and 2 other markets lower" in text
+    assert "Forecast" not in text
+    assert any("no ALPS reading or forecast" in g for g in brief.gaps)
+    assert not any("September 2023" in g for g in brief.gaps)  # Zimbabwe's note
+    assert check(brief) == []
+    assert "to 20 Nov." in summary(brief)
 
 
 def test_check_passes_and_catches_a_wrong_number() -> None:

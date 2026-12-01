@@ -765,16 +765,20 @@ def bench_report_cmd(
 def brief(
     out: Annotated[Path | None, typer.Option(help="Directory (default data/briefs/...).")] = None,
     pdf: Annotated[bool, typer.Option(help="Also print a PDF with Edge or Chrome.")] = True,
+    country_code: CountryOption = None,
 ) -> None:
-    """Compose the Zimbabwe brief: web page with lineage, PDF, text summary, PROV bundle."""
+    """Compose a country's brief: web page with lineage, PDF, text summary, PROV bundle."""
     settings = get_settings()
+    c = _country(country_code)
     with _driver() as driver:
-        composed = compose_brief(Lookups(driver, settings.neo4j_database), _report_index())
+        composed = compose_brief(
+            Lookups(driver, settings.neo4j_database), _report_index(), country=c
+        )
     problems = check_brief(composed)
     if problems:
         typer.secho("brief failed its figure check: " + "; ".join(problems), fg=typer.colors.RED)
         raise typer.Exit(code=1)
-    folder = out or settings.data_dir / "briefs" / f"zimbabwe-{composed.as_of:%Y-%m}"
+    folder = out or settings.data_dir / "briefs" / f"{c.name.lower()}-{composed.as_of:%Y-%m}"
     folder.mkdir(parents=True, exist_ok=True)
     page = folder / "index.html"
     page.write_text(render_brief(composed), encoding="utf-8", newline="\n")
