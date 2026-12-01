@@ -71,4 +71,4 @@ Full commands, tests and deployment: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Classifications, prices and report text are FEWS NET's, used under its [attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy); rainfall is CHIRPS via WFP and HDX; boundaries and population are OCHA's. Maguta is not endorsed by FEWS NET or any agency. Code under the [MIT licence](LICENSE).
 
-**Author:** Munyaradzi Comfort Zhou · [portfolio](https://munyaradzi-zhou.github.io/portfolio) · [GitHub](https://github.com/munyaradzi-zhou)
+**Author:** MCZ · [portfolio](https://munyaradzi-zhou.github.io/portfolio) · [GitHub](https://github.com/munyaradzi-zhou)
