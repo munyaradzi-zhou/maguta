@@ -9,6 +9,7 @@ derived from: the brief is composed by code, and this guards the code.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 
 from maguta.briefs.compose import Brief, Fig
 from maguta.verify.ledger import matches, numbers
@@ -52,8 +53,15 @@ def summary(brief: Brief) -> str:
     rain = next((s for s in brief.sections if s.key == "rain"), None)
     if rain and rain.paragraphs:
         dry = next((x for x in rain.paragraphs[0] if isinstance(x, Fig)), None)
+        # the rainfall figures' last day, e.g. 'to 20 Nov'
+        ends = [
+            date.fromisoformat(str(r["period_end"])[:10])
+            for r in brief.figures.values()
+            if str(r.get("indicator", "")).startswith("rainfall.") and r.get("period_end")
+        ]
+        to = f" to {max(ends).day} {max(ends):%b}" if ends else ""
         if dry:
-            parts.append(f"{dry.text} districts under 75% of average rain to 20 Nov.")
+            parts.append(f"{dry.text} districts under 75% of average rain{to}.")
     parts.append("Sources: FEWS NET, CHIRPS, WFP. Full brief with lineage: Maguta.")
     text = " ".join(parts)
     while len(text) > MAX_CHARS and len(parts) > 3:  # noqa: PLR2004

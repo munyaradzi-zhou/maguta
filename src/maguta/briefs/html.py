@@ -261,7 +261,7 @@ class _Renderer:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zimbabwe food security brief, {_e(b.month)} · Maguta</title>
+<title>{_e(b.country)} food security brief, {_e(b.month)} · Maguta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="{FONTS}">
 <style>{CSS}</style>
@@ -272,9 +272,9 @@ class _Renderer:
 {logo}
 <p class="label">Food security brief</p>
 <h1>{_e(b.country)}, <em>{_e(b.month)}</em></h1>
-<p class="meta">As of {b.as_of:%d %B %Y}. Every number links to the data it came from: hover or
-focus it. Composed by Maguta {_e(version("maguta"))} from public data; no figure is written by a
-language model.</p>
+<p class="meta">As of {b.as_of.day} {b.as_of:%B %Y}. Every number links to the data it came from:
+hover or focus it. Composed by Maguta {_e(version("maguta"))} from public data; no figure is
+written by a language model.</p>
 </header>
 <p class="stat">{stat}</p>
 <p class="headline">{headline}</p>

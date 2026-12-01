@@ -27,6 +27,10 @@ class Country:
     # FEWS NET composite markets with no district: national figures, located at the
     # country P-code. Any other unlocated market gets no location (and no Result).
     national_fnids: tuple[str, ...] = ()
+    # the brief: what the February to May projection is in the farming year, and a note
+    # on what its price figures cover
+    ml2_season: str = ""
+    price_note: str = ""
 
     def source(self, kind: str) -> str:
         """The source id of ``kind`` for this country, e.g. ``ipc`` → ``ipc_zwe``."""
@@ -54,6 +58,9 @@ ZIMBABWE = Country(
     # National, Rural Average, Urban Average, National average; verified 2026-11-29 as
     # the only unlocated FEWS NET markets in Zimbabwe
     national_fnids=("ZW0000M049", "ZW0000M127", "ZW0000M128", "ZW0000M129"),
+    ml2_season="the peak of the lean season",
+    price_note="Local market maize prices mostly start in September 2023 with gaps, so "
+    "forecasts here use the national averages.",
 )
 
 MALAWI = Country(
@@ -67,6 +74,8 @@ MALAWI = Country(
     season_start_month=11,  # rains start in November in most of Malawi
     currencies=("MWK", "USD"),
     national_fnids=("MW0000M053",),  # "National"; the only unlocated market, 2026-11-30
+    price_note="FEWS NET's national maize price for Malawi has no ALPS reading or forecast, "
+    "so no national forecast is shown; ask Maguta for a market's forecast by name.",
 )
 
 COUNTRIES = {c.iso3: c for c in (ZIMBABWE, MALAWI)}

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol
 
+from maguta.country import ZIMBABWE, Country
 from maguta.ingest.reports import months
 from maguta.tools.lookups import Lookups
 
@@ -28,6 +29,7 @@ DRIEST = 5
 FRESH_MONTHS = 3  # an ALPS reading further behind the newest market is reported as a gap
 POINT_DOTS = 2  # 'forecast.<product>.h1' is a point; bounds add a third part
 OUTLOOK_PASSAGES = 2  # the first key messages; the report link holds the rest
+NAMED_MARKETS = 5  # price warnings named one by one; the rest are counted
 SCENARIO_TEXT = {
     "cs": "the current situation for October 2026",
     "ml1": "the projection for October 2026 to January 2027",
@@ -147,8 +149,12 @@ def _month_name(iso: str) -> str:
 
 # ---------- composing ----------
 class _Composer:
-    def __init__(self, lookups: Lookups, reports: Reports | None, as_of: date) -> None:
+    def __init__(
+        self, lookups: Lookups, reports: Reports | None, as_of: date, country: Country
+    ) -> None:
         self.lookups, self.reports, self.as_of = lookups, reports, as_of
+        # the graph holds every country: each lookup keeps to this one
+        self.c = country
         self.figures: dict[str, dict[str, Any]] = {}
 
     def fig(self, row: Mapping[str, Any], text: str) -> Fig:
@@ -174,20 +180,23 @@ class _Composer:
         return Fig(fid, text)
 
     def national(self, indicator: str) -> dict[str, Any] | None:
-        rows = [r for r in self.lookups.figures("ZW", indicator) if r["indicator"] == indicator]
+        rows = [
+            r for r in self.lookups.figures(self.c.pcode, indicator) if r["indicator"] == indicator
+        ]
         return rows[0] if rows else None
 
     def compose(self) -> Brief:
-        cs = self.lookups.by_indicator("fews_net.max_zone_phase.cs")
-        ml2 = self.lookups.by_indicator("fews_net.max_zone_phase.ml2")
-        rain = self.lookups.by_indicator("rainfall.season_to_date_pct_of_average")
+        here = self.c.pcode
+        cs = self.lookups.by_indicator("fews_net.max_zone_phase.cs", here)
+        ml2 = self.lookups.by_indicator("fews_net.max_zone_phase.ml2", here)
+        rain = self.lookups.by_indicator("rainfall.season_to_date_pct_of_average", here)
         exposure = {
             s: self.national(f"population.in_districts_with_phase3plus_zone.{s}")
             for s in SCENARIO_TEXT
         }
-        alerts = self.lookups.price_alerts("maize grain")
-        forecasts = self.lookups.forecasts("maize grain", "ZW")
-        districts = self.lookups.districts()
+        alerts = self.lookups.price_alerts("maize grain", here)
+        forecasts = self.lookups.forecasts("maize grain", here)
+        districts = self.lookups.districts(here)
 
         crisis_cs = [r for r in cs if r["value"] >= 3]  # noqa: PLR2004
         crisis_ml2 = [r for r in ml2 if r["value"] >= 3]  # noqa: PLR2004
@@ -227,7 +236,8 @@ class _Composer:
             headline += [
                 ", and ",
                 self.fig(exposure["ml2"], people(exposure["ml2"]["value"])),
-                " in the projection for February to May 2027, the peak of the lean season.",
+                " in the projection for February to May 2027"
+                + (f", {self.c.ml2_season}." if self.c.ml2_season else "."),
             ]
         else:
             headline.append(".")
@@ -237,7 +247,7 @@ class _Composer:
             Card(
                 f"Driest district: {driest[0]['place']}",
                 self.fig(driest[0], pct(driest[0]["value"])),
-                "of average rainfall, 1 October to 20 November 2026",
+                f"of average rainfall, {_span(driest[0])}",
             ),
         ]
         urban = next((a for a in alerts if a.get("market") == "Urban Average"), None)
@@ -258,7 +268,7 @@ class _Composer:
             self.outlook(),
         ]
         brief = Brief(
-            country="Zimbabwe",
+            country=self.c.name,
             as_of=self.as_of,
             month=f"{self.as_of:%B %Y}",
             headline=headline,
@@ -319,12 +329,18 @@ class _Composer:
             ending = (
                 f", all in {categories.pop()}, {month}." if len(categories) == 1 else f", {month}."
             )
-            warnings = [self.fig(a, f"{a['market'].lower()} {a['value']:.2f}") for a in fresh]
+            # highest first: name the first few, count the rest
+            named = fresh[:NAMED_MARKETS]
+            warnings = [self.fig(a, f"{_market(a['market'])} {a['value']:.2f}") for a in named]
+            listed = _join(warnings)
+            if len(fresh) > len(named):
+                rest = len(fresh) - len(named)
+                listed = [*_join(warnings, last=", "), f", and {rest} other markets lower"]
             s.paragraphs.append(
                 [
                     "ALPS price warnings for white maize grain, where 0 is the seasonal trend and "
                     "1 is one standard error above it: ",
-                    *_join(warnings),
+                    *listed,
                     ending,
                 ]
             )
@@ -382,7 +398,7 @@ class _Composer:
         named = [self.fig(r, f"{r['place']} {pct(r['value'])}") for r in driest]
         s.paragraphs.append(
             [
-                "From 1 October to 20 November 2026, ",
+                f"From {_span(rain[0])}, ",
                 n_dry,
                 f" of {len(rain)} districts received less than {RAIN_LOW:g}% of their long term "
                 "average rainfall (CHIRPS). The driest: ",
@@ -397,8 +413,8 @@ class _Composer:
         if self.reports is None:
             return s
         for month in months(date(self.as_of.year - 1, self.as_of.month, 1), self.as_of):
-            # the brief is about Zimbabwe: Malawi's reports share the index
-            found = self.reports.search("key messages", limit=10, month=month, country="ZW")
+            # the countries' reports share one index
+            found = self.reports.search("key messages", limit=10, month=month, country=self.c.pcode)
             key = [h for h in found if str(h["section"]).lower().startswith("key message")]
             hits = (key or found)[:OUTLOOK_PASSAGES]
             if hits:
@@ -442,21 +458,42 @@ class _Composer:
                 f"{a['months_behind_newest']} months behind the newest market; it is left out "
                 "above."
             )
-        out.append(
-            "Local market maize prices mostly start in September 2023 with gaps, so forecasts "
-            "here use the national averages."
-        )
+        if self.c.price_note:
+            out.append(self.c.price_note)
         return out
 
 
-def _join(figs: Sequence[Fig]) -> list[Segment]:
+def _span(row: Mapping[str, Any]) -> str:
+    """A figure's period as words: '1 October to 20 November 2026'."""
+    start, end = (date.fromisoformat(str(row[k])[:10]) for k in ("period_start", "period_end"))
+    if (start.year, start.month) == (end.year, end.month):
+        return f"{start.day} to {end.day} {end:%B %Y}"
+    first = f"{start.day} {start:%B}" + (f" {start.year}" if start.year != end.year else "")
+    return f"{first} to {end.day} {end:%B %Y}"
+
+
+def _market(name: str) -> str:
+    """A market as a sentence names it: 'urban average'; FEWS NET's 'Nsanje, Nsanje Boma'
+    (district, market) as 'Nsanje Boma (Nsanje)', so the comma does not split the list."""
+    if name.endswith(" Average"):
+        return name.lower()
+    district, _, market = name.partition(", ")
+    return f"{market} ({district})" if market else name
+
+
+def _join(figs: Sequence[Fig], last: str = " and ") -> list[Segment]:
     out: list[Segment] = []
     for i, f in enumerate(figs):
         if i:
-            out.append(", " if i < len(figs) - 1 else " and ")
+            out.append(", " if i < len(figs) - 1 else last)
         out.append(f)
     return out
 
 
-def compose(lookups: Lookups, reports: Reports | None = None, as_of: date | None = None) -> Brief:
-    return _Composer(lookups, reports, as_of or date.today()).compose()
+def compose(
+    lookups: Lookups,
+    reports: Reports | None = None,
+    as_of: date | None = None,
+    country: Country = ZIMBABWE,
+) -> Brief:
+    return _Composer(lookups, reports, as_of or date.today(), country).compose()
