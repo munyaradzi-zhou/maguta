@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import neo4j
 import pandas as pd
@@ -172,7 +173,9 @@ def test_list_tools_default_to_the_home_country(given: str | None, kept: str) ->
     calls: list[tuple[str, int, str | None]] = []
 
     class Spy:
-        def districts_at_phase(self, min_phase: int, scenario: str, country: str | None) -> list:
+        def districts_at_phase(
+            self, min_phase: int, scenario: str, country: str | None
+        ) -> list[Any]:
             calls.append((scenario, min_phase, country))
             return []
 
