@@ -1,0 +1,51 @@
+<p class="label">Portfolio project · 2026</p>
+<h1>Maguta: food security answers you can <em>check</em></h1>
+<p class="meta">Munyaradzi Comfort Zhou · Zimbabwe and Malawi · open source</p>
+
+<section>
+<p class="headline">Language models draft food security analysis in seconds and invent numbers when they cannot find them. Maguta lets a model plan, look up and write, but never trusts it with a number: every figure comes from a deterministic tool with a content derived identifier, every claim is checked before it is shown, and every result replays from fingerprinted source data.</p>
+<p><a href="https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io">Live demo</a> · <a href="https://github.com/munyaradzi-zhou/maguta">Code and every result</a> · <a href="https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io/brief">A country brief</a></p>
+</section>
+
+<section>
+<p class="stat">97%</p>
+<p class="stat-caption">of 135 benchmark questions answered correctly on gpt-6-sol (81% on gpt-4.1-mini), against 69% for retrieval augmented generation and 21% for the model alone</p>
+<div class="cards">
+  <div class="card card--moss"><h3>Traps refused or corrected</h3><p class="value">30 of 30</p><p>gpt-4.1-mini, against half answered with invented content by retrieval</p></div>
+  <div class="card card--wheat"><h3>Numbers backed by their source</h3><p class="value">99.8%</p><p>to 100% across four runs, in an independent audit</p></div>
+  <div class="card card--heather"><h3>Briefs that replay</h3><p class="value">3 of 3</p><p>every figure rebuilt from the source snapshots</p></div>
+</div>
+</section>
+
+<section>
+<h2>What it does</h2>
+<ul>
+<li><strong>Answers questions</strong> about food insecurity, prices and rainfall in Zimbabwe and Malawi, citing a stored figure after every number, and refuses when the data cannot support an answer.</li>
+<li><strong>Writes country briefs by code</strong>: templates, stored figures and FEWS NET's own words, with each number's lineage on hover and in print.</li>
+<li><strong>Keeps the evidence</strong>: 23 public sources stored as hashed snapshots, contracts that stop bad data, W3C PROV records that rebuild every figure.</li>
+</ul>
+</section>
+
+<section>
+<h2>How it was built</h2>
+<ul>
+<li><strong>Data engineering:</strong> FEWS NET, CHIRPS, OCHA, WFP, World Bank and FAOSTAT connectors; pandera contracts; DuckDB warehouses per country.</li>
+<li><strong>Analytics:</strong> ALPS price warnings, season to date rainfall, district phases and exposure, price forecasts with conformal intervals and an honest backtest.</li>
+<li><strong>Knowledge and agents:</strong> Neo4j graph, Qdrant hybrid search over 2,219 report passages, seven MCP tools, a tool agent with a claim ledger, freshness gate and injection filter.</li>
+<li><strong>Evaluation:</strong> a benchmark generated from the data, independent hand checks, ablations, an open weights arm, a red team, a claim audit, and a gate on every pull request.</li>
+<li><strong>Azure:</strong> Container Apps with data images, managed identity, Key Vault, Bicep, GitHub OpenID Connect, Langfuse tracing.</li>
+</ul>
+</section>
+
+<section>
+<h2>What testing taught</h2>
+<p>Independent checks kept finding what the system's own tests passed: a second country exposed verifier gaps the first had hidden; one sentence missing from a tool description dropped report answers from 15 of 15 to 0; an audit of released numbers found a confident false conclusion about a province, and the verifier now checks provinces. Every one of these is written up in the repository with the numbers before and after.</p>
+<p>Human evaluation with practitioners is under way; until it reports, accuracy is measured against the data, not against analysts' judgement.</p>
+</section>
+
+<section>
+<h2>Read more</h2>
+<p><a href="https://github.com/munyaradzi-zhou/maguta/blob/main/publications/technical_report.md">Technical report</a> · <a href="https://github.com/munyaradzi-zhou/maguta/blob/main/publications/policy_brief.md">Policy brief</a> · <a href="https://github.com/munyaradzi-zhou/maguta/blob/main/publications/blog_post.md">Blog post</a></p>
+</section>
+
+<footer><span>Maguta · Munyaradzi Comfort Zhou</span><span>Data: FEWS NET, CHIRPS and WFP via HDX, OCHA COD. Not endorsed by FEWS NET.</span></footer>

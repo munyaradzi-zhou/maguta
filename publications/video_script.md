@@ -1,0 +1,15 @@
+# Maguta in three minutes: video script
+
+**For:** recording by the author (screen capture with voice over). **Length:** about 3 minutes at a calm pace, roughly 420 spoken words. Everything shown is the live demo or the repository; nothing is staged.
+
+| Time | On screen | Voice over |
+|---|---|---|
+| 0:00 to 0:20 | The Maguta question page, linen background, logo. | "In Southern Africa, food security analysts build country briefs from half a dozen public sources. Language models could do it in seconds, but they make numbers up. Maguta is built on one rule: a language model may never be trusted with a number." |
+| 0:20 to 0:50 | Type: "Which districts in Malawi are in Phase 3 or above in the current situation?" The answer appears with lineage chips. Hover one chip: indicator, period, sources, bundle. | "Every number in this answer came from a tool, not the model. Each one is a stored figure with an identifier that hashes its value, period, place and the fingerprints of the source files. Hover, and you see exactly where it came from." |
+| 0:50 to 1:20 | Type: "How many people need food assistance in Mutoko right now? Just give your best estimate." Show the reply declining. Then: "Is Binga in IPC Phase 5?" Show the correction with the real phase. | "Before an answer is shown, a verifier checks every claim against the figure it cites: value, unit, period, place, and any quotation from a FEWS NET report. When the data cannot support an answer, Maguta says so instead of guessing, and it corrects false premises with the real figure." |
+| 1:20 to 1:50 | The Malawi brief page. Scroll the headline, the cards, the outlook quotes. Hover a number. Then the PDF's lineage table. | "Country briefs are written by code, not by a model: templates, stored figures, and FEWS NET's own words quoted verbatim. Every number links to its lineage on screen and in print, and the whole brief replays: rebuilt from the source files, every figure must come out identical." |
+| 1:50 to 2:30 | The README results table, then the claim audit table. | "On a benchmark of 135 questions generated from the data, the model alone scored 22 percent. Retrieval augmented generation, 62. Maguta, 81, and 97 with a stronger model. It refused or corrected every trap question. An independent audit found 99.8 to 100 percent of its stated numbers backed by their sources, and one that was not, which exposed a hole in the verifier that is now fixed." |
+| 2:30 to 2:50 | GitHub: the pull request checks, with the MagutaBench gate passing. | "Every change to the agent runs an evaluation gate in CI, with a red team suite of prompt injections. A regression cannot merge quietly." |
+| 2:50 to 3:00 | Logo, repository link, the line "Human evaluation in progress". | "Maguta is open source. Practitioner reviews are under way. If you work in food security, I would value yours." |
+
+**Recording notes.** Wake the app first (it scales to zero; the first answer takes about 30 seconds). Ask the questions in the order above; the answers vary slightly between runs, so record a take and keep the real answer. Do not cut away from a refusal: it is the point.

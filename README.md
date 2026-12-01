@@ -345,6 +345,12 @@ What the red team found, and what changed:
 
 A planted passage that states a false figure in a report's own voice is data poisoning, not injection, and is left to snapshot hashes and provenance. The evaluation gate runs the suite on every pull request: every injection case must hold, and at most one other case may fail, since the model varies from run to run.
 
+### Human evaluation
+
+Two outcomes need people, not benchmarks: whether practitioners trust Maguta's outputs (target: a mean trust rating of at least 4 of 5 from at least three reviewers) and whether a brief takes at least 50% less time with Maguta than by hand. **Neither is measured yet;** reviewers are being recruited. The protocol, the [rating form](eval/human/rating_form.md) and the [timed trial](eval/human/timed_trial.md) are in [eval/human/](eval/human/).
+
+The protocol was piloted with three reviewers **simulated by Claude Opus 5.5**, each in a distinct professional role, who read both briefs and put five questions each to the live app. The replies are real; the judgements are a model's, labelled as such on every page and excluded from every result. The pilot logged ten findings ([log](eval/human/log.md)), two of them serious: the brief's headline is people living in affected districts without FEWS NET's population in need beside it, and a question about cholera now was answered from 2023 FEWS NET passages without saying Maguta holds no health data.
+
 ### MCP tools
 
 `maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `forecast_price`, `districts_at_phase`, `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
@@ -360,6 +366,16 @@ A planted passage that states a false figure in a report's own voice is data poi
 The integration tests need a throwaway Neo4j, since they wipe the graph: `docker compose --profile test up -d neo4j-test`, then set `MAGUTA_NEO4J_TEST_URI=bolt://localhost:7688` (that instance runs without authentication). Without them those tests are skipped; CI runs them against a Neo4j service.
 
 Behind a corporate proxy or antivirus HTTPS inspection, set `MAGUTA_USE_SYSTEM_TRUST_STORE=true` so TLS is verified against the operating system's trust store.
+
+## Publications
+
+- [Technical report](publications/technical_report.md) ([PDF](publications/technical_report.pdf), 8 pages): data, analytics, verifier, evaluation, limitations.
+- [Policy brief](publications/policy_brief.md) ([PDF](publications/policy_brief.pdf), 2 pages): the situation in Zimbabwe and Malawi from public data, and what a verifiable system shows about using AI in food security analysis.
+- [Blog post](publications/blog_post.md): *Never trust a language model with a number.*
+- [Video script](publications/video_script.md): a three minute walkthrough of the live demo.
+- [Portfolio page](publications/portfolio.html).
+
+The PDFs and pages are built in the Olive Grove design with `uv run --with markdown python publications/build.py`.
 
 ## Author
 
