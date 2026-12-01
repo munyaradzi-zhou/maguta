@@ -143,20 +143,25 @@ class FakeLookups(Lookups):
     def figures(self, pcode: str, indicator: str | None = None) -> list[dict[str, Any]]:
         return [r for r in EXPOSURE.values() if indicator is None or r["indicator"] == indicator]
 
-    def by_indicator(self, indicator: str) -> list[dict[str, Any]]:
+    def by_indicator(self, indicator: str, country: str | None = None) -> list[dict[str, Any]]:
         if indicator.startswith("fews_net."):
             return PHASES.get(indicator.rsplit(".", 1)[1], [])
         return RAIN if indicator.startswith("rainfall.") else []
 
-    def price_alerts(self, product: str = "maize_grain") -> list[dict[str, Any]]:
+    def price_alerts(
+        self, product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
         return ALERTS
 
     def forecasts(
-        self, product: str = "maize_grain", pcode: str | None = None
+        self,
+        product: str = "maize_grain",
+        pcode: str | None = None,
+        country: str | None = None,
     ) -> list[dict[str, Any]]:
         return FORECASTS
 
-    def districts(self) -> list[dict[str, Any]]:
+    def districts(self, country: str | None = None) -> list[dict[str, Any]]:
         return [
             {"pcode": "ZW1601", "name": "Beitbridge", "province": "Matabeleland South"},
             {"pcode": "ZW1502", "name": "Binga", "province": "Matabeleland North"},
