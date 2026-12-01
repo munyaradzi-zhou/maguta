@@ -21,7 +21,9 @@ from maguta.briefs.compose import Fig, compose
 from maguta.briefs.html import render
 from maguta.briefs.summary import MAX_CHARS, check, summary
 from maguta.country import MALAWI
-from maguta.provenance.brief import BRIEF_FORMAT, brief_id, write_brief_bundle
+from maguta.provenance import brief as provenance_brief
+from maguta.provenance.brief import BRIEF_FORMAT, brief_id, replay_brief, write_brief_bundle
+from maguta.provenance.bundle import ReplayReport
 from maguta.tools.lookups import Lookups
 
 AS_OF = date(2026, 11, 30)
@@ -460,3 +462,45 @@ def test_cli_brief_writes_page_summary_bundle_and_reports_missing_browser(
     out = CliRunner().invoke(cli.app, ["brief", "--out", str(tmp_path), "--no-pdf"])
     assert out.exit_code == 1
     assert "failed its figure check" in out.output
+
+
+# ---------- replay ----------
+def test_replaying_a_brief_checks_results_counts_and_passages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brief = _brief()
+    for f in brief.figures.values():
+        if "passage_id" in f:
+            f["snapshot_id"] = "snp_0000000000000001"
+    path = write_brief_bundle(brief, tmp_path / "bundle.json")
+    results = [i for i in brief.figures if i.startswith("res_")]
+    quoted = [i for i in brief.figures if i.startswith("psg_")]
+
+    def rerun(bundle: Path, store: Any, workdir: Path) -> ReplayReport:
+        assert bundle == tmp_path / "data/bundles/run_1.json"
+        return ReplayReport("a", tuple(results[1:]), (results[0],), ())  # one not reproduced
+
+    class Store:
+        def read_bytes(self, snapshot_id: str) -> bytes:
+            return b"<html></html>"
+
+    monkeypatch.setattr(provenance_brief, "replay", rerun)
+    monkeypatch.setattr(provenance_brief, "parse_report", lambda *a: None)
+    monkeypatch.setattr(
+        provenance_brief,
+        "passages",
+        lambda report, matchers: [type("P", (), {"passage_id": quoted[0]})()],
+    )
+    found = replay_brief(path, Store(), tmp_path, tmp_path)  # type: ignore[arg-type]
+    assert found.reproduced == sorted(results[1:])
+    assert found.recounted == sorted(i for i in brief.figures if i.startswith("drv_"))
+    assert found.passages == quoted
+    assert found.problems == [f"{results[0]}: not reproduced by data/bundles/run_1.json"]
+
+    # a count edited after composing no longer hashes from its rule and inputs
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    count = next(i for i in payload["brief"]["figures"] if i.startswith("drv_"))
+    payload["brief"]["figures"][count]["derived_from"].pop()
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    edited = replay_brief(path, Store(), tmp_path, tmp_path)  # type: ignore[arg-type]
+    assert f"{count}: does not hash from its rule and inputs" in edited.problems

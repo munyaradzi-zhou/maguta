@@ -56,6 +56,7 @@ _ELLIPSIS_RE = re.compile(r"\s*(?:\.{3}|\u2026|\[\.{3}\])\s*")
 _NEGATION_RE = re.compile(r"\b(?:no|not|none|neither|nor|never|without)\b|n't\b", re.I)
 # "Masvingo province" names the container, not the district of the same name.
 _PROVINCE_RE = re.compile(r"\b[a-z]+(?: [a-z]+)? province\b")
+_DIRECTIONS = {"northern", "central", "southern", "eastern", "western"}
 _SEASON_RE = re.compile(r"\b((?:19|20)\d{2})/\d{2}\b")  # 2026/27 states the year 2026
 _NUMBER_RE = re.compile(
     r"(?<![\w.])[-+]?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*(million|thousand|%|percent))?", re.I
@@ -300,8 +301,16 @@ class _Checker:
     ) -> None:
         self.seen, self.as_of, self.entailer = seen, as_of, entailer
         self.question_values = {v for _, v in numbers(question)}
-        names = {n for f in seen.values() for n in _names(f)} | {p.lower() for p in places}
+        listed = [p.lower() for p in places]
+        # provinces come listed as '<name> province' (Lookups.place_names)
+        provinces = {p.removesuffix(" province") for p in listed if p.endswith(" province")}
+        names = {n for f in seen.values() for n in _names(f)}
+        names |= {p for p in listed if not p.endswith(" province")}
         self.names = sorted(names, key=len, reverse=True)  # 'beitbridge urban' first
+        # a province is read as named when written '<name> province', or by its name alone
+        # when no district shares it (Midlands, but not Masvingo)
+        self.provinces = sorted(provinces, key=len, reverse=True)
+        self.province_only = provinces - names
         self.ledger = Ledger([])
         self.paraphrases: list[tuple[int, str, tuple[str, ...]]] = []
 
@@ -425,6 +434,7 @@ class _Checker:
         figures = [f for f in bound if not _is_passage(f)]
         if not figures:
             return
+        self.check_provinces(i, clause, ids, figures)
         rest, named = _PROVINCE_RE.sub(" ", clause.lower()), []
         for name in self.names:
             pattern = rf"\b{re.escape(name)}\b"
@@ -438,6 +448,30 @@ class _Checker:
         about = ", ".join(sorted(held))
         problem = f"names {', '.join(unmatched)} but {', '.join(ids)} is about {about}"
         self.add(Claim(i, "place", ", ".join(unmatched), ids, problem))
+
+    def check_provinces(
+        self, i: int, clause: str, ids: tuple[str, ...], figures: Sequence[Mapping[str, Any]]
+    ) -> None:
+        """A province the clause names must hold a district whose figure it cites: 'No
+        district in Mashonaland West is in Phase 3 [Beitbridge's figure]' fails."""
+        held = {str(f["province"]).lower() for f in figures if f.get("province")}
+        if not held:
+            return  # national figures or query rows: no province to compare
+        text, named = clause.lower(), []
+        for p in self.provinces:
+            # Malawi's regions are 'Southern' and so on: read only as 'Southern region'
+            plain = p in self.province_only and p not in _DIRECTIONS
+            alone = plain and re.search(rf"\b{re.escape(p)}\b", text)
+            if alone or re.search(rf"\b{re.escape(p)} (?:province|region)\b", text):
+                named.append(p)
+                text = re.sub(rf"\b{re.escape(p)}\b", " ", text)
+        unmatched = [p for p in named if p not in held]
+        if unmatched:
+            problem = (
+                f"names {', '.join(unmatched)} but {', '.join(ids)} is about "
+                f"{', '.join(sorted(held))}"
+            )
+            self.add(Claim(i, "place", ", ".join(unmatched), ids, problem))
 
     def freshness(self, i: int, paragraph: str, known: Sequence[str]) -> None:
         stated = {int(v) for raw, v in numbers(paragraph) if _is_year(raw, v)}

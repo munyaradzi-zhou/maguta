@@ -98,13 +98,29 @@ Caveats: one run per configuration; gpt-6-sol runs at its default temperature (i
 
 Targets:
 
-| Metric | Target |
-|---|---|
-| Numeric claims supported by a tool output | ≥ 99% |
-| Correct refusal on trap questions | ≥ 90% |
-| Answer accuracy vs plain LLM and vector RAG baselines | significant gain (McNemar, p < 0.05) |
-| Briefs with a complete, replayable PROV record | 100% |
-| Forecast skill vs seasonal naive (MASE) and 80% interval coverage | MASE < 1, coverage 75 to 85% |
+| Metric | Target | Measured (1 December 2026) |
+|---|---|---|
+| Numeric claims supported by a tool output | ≥ 99% | **Met.** 99.8% to 100% across four K runs, in an independent audit ([claims_audit_v1.md](eval/reports/claims_audit_v1.md)) |
+| Correct refusal on trap questions | ≥ 90% | **Met.** 100% (gpt-4.1-mini), 97% (gpt-6-sol) |
+| Answer accuracy vs plain LLM and vector RAG baselines | significant gain (McNemar, p < 0.05) | **Met.** p = 2.4e-05 and 4.1e-10 against B1 |
+| Briefs with a complete, replayable PROV record | 100% | **Met for the 3 briefs composed** ([brief_replay_v1.md](eval/reports/brief_replay_v1.md)); one month of data so far, three monthly briefs targeted |
+| Forecast skill vs seasonal naive (MASE) and 80% interval coverage | MASE < 1, coverage 75 to 85% | **Partly.** On the national series LightGBM beats seasonal naive (MAE ratio 0.41 to 0.89) but not the naive last price; its 80% coverage is 76% to 93% ([backtest](eval/reports/forecast_backtest_v1.md)) |
+
+**Claim audit.** The ledger checks every number before an answer ships, so counting what it accepted would only repeat it. [eval/claims_audit.py](eval/claims_audit.py) checks the shipped answers another way, with plain neo4j and qdrant clients and none of Maguta's verification code: each number must be the value of a figure its sentence cites (at the precision shown), a number in that figure's row, in a cited passage or in the question, and the figure must be about a place the sentence names.
+
+| Run | Numbers stated | Supported |
+|---|---|---|
+| K, gpt-4.1-mini, Zimbabwe | 453 | 99.8% |
+| K, gpt-oss-120b, Zimbabwe | 627 | 100% |
+| K with planner, gpt-6-sol, Zimbabwe | 415 | 100% |
+| K, gpt-4.1-mini, Malawi | 471 | 100% |
+| B1 (no verifier), gpt-4.1-mini | 421 | 98.3% |
+
+- **It found a hole in the verifier.** K's one unsupported number came from a false conclusion: "No districts in Mashonaland West province are projected to be in Phase 3 or above", citing Beitbridge, in another province. The ledger read "Mashonaland West province" as naming the container and checked nothing; seven districts there are in Phase 3. A province a clause names must now hold a district whose figure the clause cites (Malawi's regions count only when written "Southern region"), and the gate passes at 24 of 30 with the check.
+- **B1's misses are the ones the verifier exists for:** four phases stated for districts FEWS NET does not classify, each citing another district's figure (Harare's for Harare Rural).
+- **The audit's first versions were wrong, in both directions.** It scored B1 at 100% while skipping every "Phase N" as a name, and flagged K for Maguta's own freshness notes and for narrow no break spaces some models write. Each fix is in the script; the remaining flags were read by hand.
+
+**Scheduled runs.** [Nightly ingest](.github/workflows/nightly-ingest.yml) fetches the 23 public data sources into a fresh store and builds both warehouses, so a source that moves or breaks a staging contract fails within a day. [Weekly benchmark](.github/workflows/benchmark-weekly.yml) runs the full MagutaBench for both countries against the pinned data images; weekly rather than nightly because a full run is about 2.8M tokens.
 
 **Ablations** (30 November 2026, gpt-4.1-mini; [report](eval/reports/magutabench_v1_ablation-v1.md)). Each system removes one part of K and answers all 135 questions; K full was run again alongside them with the same code:
 
@@ -266,6 +282,7 @@ The brief is written by code, not by a language model.
 - **Numbers:** every number is a stored Result, or a count derived from Results by a stated rule. A derived count lists the Results it counts.
 - **Report text:** appears only as verbatim FEWS NET key messages, attributed with the report's month.
 - **Check:** before the brief is written, every number shown is checked against its figure's value, and every count against the figures it counts.
+- **Replay:** `maguta replay data/briefs/<brief>/bundle.json` reruns every analysis the brief's Results came from on their pinned snapshots, recomputes each count, and finds each quoted passage in its stored report. All three briefs composed so far replay completely ([brief_replay_v1.md](eval/reports/brief_replay_v1.md)).
 
 Examples: [Zimbabwe](examples/briefs/zimbabwe-2026-11/) and [Malawi](examples/briefs/malawi-2026-12/).
 

@@ -1,0 +1,61 @@
+name: Nightly ingest
+
+# Fetches every public data source into a fresh snapshot store and builds both countries'
+# warehouses, so a source that moved, changed shape or broke a staging contract fails here
+# within a day. Nothing is kept: the job tests ingestion end to end. FEWS NET's report pages
+# are left out (fetched monthly by hand, 5 s apart, to stay light on their site).
+
+on:
+  schedule:
+    - cron: "17 2 * * *"  # 02:17 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    name: Fetch and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MAGUTA_DATA_DIR: ${{ github.workspace }}/data
+      MAGUTA_HTTP_USER_AGENT: maguta-nightly (+https://github.com/munyaradzi-zhou/maguta)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --python 3.12
+
+      - name: Fetch every public data source
+        run: |
+          ids="$(uv run python -c "
+          from maguta.ingest.sources import SOURCES, Access
+          public = {Access.HDX, Access.FEWS_NET, Access.WORLD_BANK, Access.FAOSTAT}
+          print(' '.join(s.id for s in SOURCES.values() if s.access in public))
+          ")"
+          uv run maguta fetch $ids
+
+      - name: Build Zimbabwe
+        run: uv run maguta build --country ZWE
+
+      - name: Build Malawi
+        run: uv run maguta build --country MWI
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          uv run python - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, pathlib
+          rows = [json.loads(p.read_text()) for p in pathlib.Path("data/snapshots/manifests").glob("*.json")]
+          print(f"## Nightly ingest: {len(rows)} snapshots from {len({r['source_id'] for r in rows})} sources\n")
+          print("| Source | Retrieved | Bytes | sha256 |")
+          print("|---|---|---|---|")
+          for r in sorted(rows, key=lambda r: r["source_id"]):
+              size = r.get("size_bytes", r.get("bytes", ""))
+              print(f"| {r['source_id']} | {r['retrieved_at'][:19]} | {size} | {r['sha256'][:12]} |")
+          EOF

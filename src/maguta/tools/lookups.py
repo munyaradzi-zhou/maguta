@@ -18,15 +18,17 @@ from maguta.knowledge.query import run_read_only
 _FIGURE = """
 MATCH (r)-[:ABOUT]->(place:Place)
 OPTIONAL MATCH (r)-[:AT_MARKET]->(m:Market)
+OPTIONAL MATCH (place)-[:PART_OF]->(prov:Province)
 OPTIONAL MATCH (run:Run)-[:PRODUCED]->(r)
 OPTIONAL MATCH (r)-[:DERIVED_FROM]->(s:Snapshot)
-WITH r, place, m, collect(DISTINCT run) AS runs,
+WITH r, place, m, prov, collect(DISTINCT run) AS runs,
      collect(DISTINCT {source_id: s.source_id, retrieved_at: left(s.retrieved_at, 10)})
        AS sources
 RETURN r.output_id AS output_id, r.indicator AS indicator, r.value AS value, r.unit AS unit,
        left(place.pcode, 2) AS country,
        r.category AS category, r.period_start AS period_start, r.period_end AS period_end,
        r.method AS method, place.pcode AS pcode, place.name AS place, m.name AS market,
+       prov.name AS province,
        [x IN runs | x.bundle] AS bundles,
        [x IN sources WHERE x.source_id IS NOT NULL] AS sources
 """
@@ -115,13 +117,21 @@ class Lookups:
         )
 
     def place_names(self) -> list[str]:
-        """Names of every district, market and the country: the places an answer may name."""
+        """Names of every district, market and country, and every province as '<name>
+        province': the places an answer may name (the ledger tells provinces apart by it)."""
         rows = self._read(
             """
-            MATCH (n) WHERE n:District OR n:Market OR n:Country RETURN n.name AS name
+            MATCH (n) WHERE n:District OR n:Market OR n:Country OR n:Province
+            RETURN n.name AS name, n:Province AS province
             """
         )
-        return sorted({str(r["name"]) for r in rows if r["name"]})
+        return sorted(
+            {
+                f"{r['name']} province" if r["province"] else str(r["name"])
+                for r in rows
+                if r["name"]
+            }
+        )
 
     def indicators(self, pcode: str | None = None) -> list[str]:
         """Indicator keys held for one place, or anywhere when ``pcode`` is None."""
