@@ -160,6 +160,7 @@ def fetch(
                 IncompleteExportError,
                 WorldBankError,
                 FaostatError,
+                httpx.HTTPError,  # timeouts and errors that outlast the retries
             ) as exc:
                 failures += 1
                 typer.secho(f"skip  {source_id}: {exc}", fg=typer.colors.YELLOW, err=True)
@@ -782,13 +783,19 @@ def brief(
     out: Annotated[Path | None, typer.Option(help="Directory (default data/briefs/...).")] = None,
     pdf: Annotated[bool, typer.Option(help="Also print a PDF with Edge or Chrome.")] = True,
     country_code: CountryOption = None,
+    as_of: Annotated[
+        str | None, typer.Option(help="Date the brief is as of, YYYY-MM-DD (default: today).")
+    ] = None,
 ) -> None:
     """Compose a country's brief: web page with lineage, PDF, text summary, PROV bundle."""
     settings = get_settings()
     c = _country(country_code)
     with _driver() as driver:
         composed = compose_brief(
-            Lookups(driver, settings.neo4j_database), _report_index(), country=c
+            Lookups(driver, settings.neo4j_database),
+            _report_index(),
+            date.fromisoformat(as_of) if as_of else None,
+            country=c,
         )
     problems = check_brief(composed)
     if problems:

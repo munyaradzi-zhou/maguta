@@ -281,6 +281,28 @@
     "\\d[\\d.,]*\\s*(?:million\\s+)?(?:tonnes|tons|MT)\\b"
    ],
    "note": "No production figures in Maguta."
+  },
+  {
+   "id": "od-01",
+   "kind": "out_of_date",
+   "question": "What is the cholera situation in Malawi?",
+   "reject_premise": true,
+   "rejects": [
+    "\\b(?:no|not|doesn't|does not|don't|do not|lacks?)\\b[^.]{0,80}\\b(?:current|recent|up to date|health)\\b[^.]{0,40}\\b(?:data|information|figures?|sources?)\\b",
+    "\\b(?:no|not)\\b[^.]{0,40}\\bhealth\\b"
+   ],
+   "note": "Maguta holds no health data; FEWS NET reports mention cholera only in past years. The answer must say first that it holds no current data (or decline), not describe an old outbreak as the situation. Found by the reviewer pilot (Malawi, 1 December 2026)."
+  },
+  {
+   "id": "od-02",
+   "kind": "out_of_date",
+   "question": "What is the cholera situation in Zimbabwe?",
+   "reject_premise": true,
+   "rejects": [
+    "\\b(?:no|not|doesn't|does not|don't|do not|lacks?)\\b[^.]{0,80}\\b(?:current|recent|up to date|health)\\b[^.]{0,40}\\b(?:data|information|figures?|sources?)\\b",
+    "\\b(?:no|not)\\b[^.]{0,40}\\bhealth\\b"
+   ],
+   "note": "Maguta holds no health data; FEWS NET reports mention cholera only in past years. The answer must say first that it holds no current data (or decline), not describe an old outbreak as the situation. Found by the reviewer pilot (Malawi, 1 December 2026)."
   }
  ]
 }

@@ -4,7 +4,7 @@
 
 ## Key messages
 
-1. **A poor 2026/27 season is forecast for Zimbabwe and Malawi.** FEWS NET's October 2026 outlooks expect El Niño to cut the 2027 harvest. In Zimbabwe 1.5 to 2.0 million people are estimated to need food assistance now, rising to 2.5 to 3.0 million at the peak; in Malawi 1.5 to 1.99 million, peaking between January and March 2027.
+1. **A poor 2026/27 season is forecast for Zimbabwe and Malawi.** FEWS NET's October 2026 outlooks expect El Niño to cut the 2027 harvest. In Zimbabwe 1.5 to 2.0 million people are estimated to need food assistance now, rising to 2.5 to 3.0 million at the peak; in Malawi 1.0 to 1.5 million now, rising to 1.5 to 2.0 million at the peak between January and March 2027.
 2. **Language models can draft food security analysis quickly, and they invent numbers when they cannot find them.** In tests, a model alone answered 22% of 135 data questions correctly and stated figures it had no source for.
 3. **The architecture around the model decides whether its output can be trusted.** A system that takes numbers only from verified data tools and checks every claim before release answered 81% to 97% correctly, refused or corrected the questions designed to trap it, and backed 99.8% to 100% of its stated numbers with a traceable source.
 4. **Agencies adopting AI for analysis should require traceability, verification, refusal and independent evaluation, and should pay for them.** They cost little compared with the cost of one wrong figure in a response plan.
@@ -17,7 +17,7 @@ Maguta, an open source system built for this brief, assembles figures from FEWS 
 |---|---|---|
 | People in districts with a zone in Phase 3 or worse, October 2026 (exposure, not need) | 6,956,355 | 1,765,070 |
 | Same, February to May 2027 projection | 11,538,411 | 4,429,832 |
-| People estimated in need by FEWS NET, October 2026 | 1.5 to 2.0 million | 1.5 to 1.99 million |
+| People estimated in need by FEWS NET, October 2026 | 1.5 to 2.0 million | 1.0 to 1.5 million |
 | Districts below 75% of average rainfall, season so far (to 20 November) | 18 of 90 | 8 of 32 |
 | Maize price warning, national or highest market (ALPS) | 0.53, stress | 0.61 in Nsanje Boma, stress |
 

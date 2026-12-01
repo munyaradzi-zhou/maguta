@@ -85,6 +85,9 @@ blockquote p{ margin:0 0 var(--space-2); }
 .lineage .term{ min-width:84px; flex:none; color:var(--ink-muted); }
 .lineage .id{ display:block; }
 .stat .fig{ color:var(--ink); }
+.need{ font-family:var(--font-serif); font-size:2rem; line-height:1.15; letter-spacing:-0.01em;
+  color:var(--ink); margin:0 0 var(--space-5); max-width:30ch; }
+.need .fig{ color:var(--olive); }
 .card h3, .card p{ overflow-wrap:anywhere; }
 .chip{ font-family:var(--font-mono); font-size:0.75rem; background:var(--inset);
   border-radius:var(--radius-sm); padding:1px 6px; }
@@ -112,6 +115,7 @@ footer{ margin-top:var(--space-7); padding-top:var(--space-3); border-top:1px so
   .fig{ border-bottom:0; }
   .ref{ display:inline; font-size:0.65em; vertical-align:super; color:var(--ink-muted); }
   .stat{ font-size:3rem; }
+  .need{ font-size:1.6rem; margin-bottom:12px; max-width:none; }
   .stat::after{ margin-top:6px; }
   .headline{ font-size:1rem; }
   .cards{ margin:12px 0; gap:12px; }
@@ -154,7 +158,7 @@ em{ color:var(--ink-muted); }
 <p><strong>Policy brief · December 2026</strong> · Munyaradzi Comfort Zhou · Evidence: <a href="https://github.com/munyaradzi-zhou/maguta">github.com/munyaradzi-zhou/maguta</a></p>
 <h2>Key messages</h2>
 <ol>
-<li><strong>A poor 2026/27 season is forecast for Zimbabwe and Malawi.</strong> FEWS NET's October 2026 outlooks expect El Niño to cut the 2027 harvest. In Zimbabwe 1.5 to 2.0 million people are estimated to need food assistance now, rising to 2.5 to 3.0 million at the peak; in Malawi 1.5 to 1.99 million, peaking between January and March 2027.</li>
+<li><strong>A poor 2026/27 season is forecast for Zimbabwe and Malawi.</strong> FEWS NET's October 2026 outlooks expect El Niño to cut the 2027 harvest. In Zimbabwe 1.5 to 2.0 million people are estimated to need food assistance now, rising to 2.5 to 3.0 million at the peak; in Malawi 1.0 to 1.5 million now, rising to 1.5 to 2.0 million at the peak between January and March 2027.</li>
 <li><strong>Language models can draft food security analysis quickly, and they invent numbers when they cannot find them.</strong> In tests, a model alone answered 22% of 135 data questions correctly and stated figures it had no source for.</li>
 <li><strong>The architecture around the model decides whether its output can be trusted.</strong> A system that takes numbers only from verified data tools and checks every claim before release answered 81% to 97% correctly, refused or corrected the questions designed to trap it, and backed 99.8% to 100% of its stated numbers with a traceable source.</li>
 <li><strong>Agencies adopting AI for analysis should require traceability, verification, refusal and independent evaluation, and should pay for them.</strong> They cost little compared with the cost of one wrong figure in a response plan.</li>
@@ -183,7 +187,7 @@ em{ color:var(--ink-muted); }
 <tr>
 <td>People estimated in need by FEWS NET, October 2026</td>
 <td>1.5 to 2.0 million</td>
-<td>1.5 to 1.99 million</td>
+<td>1.0 to 1.5 million</td>
 </tr>
 <tr>
 <td>Districts below 75% of average rainfall, season so far (to 20 November)</td>

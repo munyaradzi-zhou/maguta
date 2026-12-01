@@ -19,6 +19,9 @@ MAX_CHARS = 600
 
 def _figs(brief: Brief) -> Iterator[Fig]:
     yield brief.stat
+    for part in brief.need:
+        if isinstance(part, Fig):
+            yield part
     for c in brief.cards:
         yield c.fig
     for part in brief.headline:
@@ -46,8 +49,10 @@ def summary(brief: Brief) -> str:
     texts = {c.title: (c.fig.text, c.caption) for c in brief.cards}
     parts = [
         f"{brief.country} food security, {brief.month}.",
-        f"{brief.stat.text} people in districts with a zone in IPC Phase 3+ (FEWS NET, Oct 2026).",
+        "".join(x if isinstance(x, str) else x.text for x in brief.need),
+        f"{brief.stat.text} live in districts with a zone in IPC Phase 3+ (exposure, not need).",
     ]
+    parts = [x for x in parts if x]
     for title, (value, caption) in texts.items():
         parts.append(f"{title}: {value} ({caption}).")
     rain = next((s for s in brief.sections if s.key == "rain"), None)

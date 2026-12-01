@@ -1,12 +1,15 @@
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 import respx
+from tenacity import wait_none
 from typer.testing import CliRunner
 
 from maguta.cli import app
 from maguta.config import get_settings
+from maguta.ingest import http
 from tests.staging_fixtures import populate_store
 
 runner = CliRunner()
@@ -93,6 +96,23 @@ def test_fetch_skips_incomplete_fewsnet_export(data_dir: Path) -> None:
     assert result.exit_code == 1
     assert "1 of 9 records" in result.output
     assert list((data_dir / "snapshots" / "manifests").glob("*.json")) == []
+
+
+def test_fetch_skips_a_source_that_times_out_and_fetches_the_rest(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http.get.retry, "wait", wait_none())
+    fdw = "https://fdw.fews.net/api/ipcphase/"
+    with respx.mock:
+        respx.get(fdw).mock(side_effect=httpx.ReadTimeout("The read operation timed out"))
+        respx.get("https://data.humdata.org/api/3/action/package_show").respond(
+            json=_package("Zimbabwe - Food Prices")
+        )
+        respx.get(CSV_URL).respond(content=b"a,b\n1,2\n")
+        result = runner.invoke(app, ["fetch", "fewsnet_ipc_zwe", "wfp_prices_zwe"])
+    assert result.exit_code == 1
+    assert "skip  fewsnet_ipc_zwe: The read operation timed out" in result.output
+    assert "ok    wfp_prices_zwe" in result.output
 
 
 def test_alps_reports_short_history(data_dir: Path) -> None:
