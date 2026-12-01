@@ -1,6 +1,6 @@
 # Simulated review A: food security analyst
 
-> **Claude Opus 5.5 acting as a human reviewer.** This review was written by Anthropic's Claude Opus 5.5, simulating a reviewer at the author's request, to pilot the protocol. It is not a person's judgement and is excluded from every result. The questions were put to the real deployed app on 1 December 2026 and the replies quoted are the app's actual replies.
+> **Claude Opus 5.5 acting as a human reviewer.** This review was written by Anthropic's Claude Opus 5.5, simulating a reviewer to pilot the protocol. It is not a person's judgement and is excluded from every result. The questions were put to the real deployed app on 1 December 2026 and the replies quoted are the app's actual replies.
 
 **Role simulated:** food security analyst in a regional humanitarian office, several years of IPC compatible analysis for Southern Africa. Reads briefs to prioritise districts for assessment missions.
 **Materials:** Zimbabwe brief (November 2026), Malawi brief (December 2026), five questions on the live app.

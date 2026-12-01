@@ -2,7 +2,7 @@
 
 **Sample:** the 27 questions listed under `hand_check` in [magutabench_mwi_v1.json](magutabench_mwi_v1.json) (bench 1.3), drawn at random (seed 6) when the bench was generated: a fifth of the 138. Bench 1.3 added 15 report questions, so the sample was drawn again; the 1.2 sample of 24 had agreed 24 of 24.
 
-**Reviewer:** Claude, at the author's request, on 30 November 2026. The reviewer did not write the gold answers by hand; it recomputed them by a separate route. A check by a human reviewer is still welcome and would be recorded here.
+**Reviewer:** Claude (Anthropic), 30 November 2026. The reviewer did not write the gold answers by hand; it recomputed them by a separate route. A check by a human reviewer is still welcome and would be recorded here.
 
 **Method.** [hand_check.py](hand_check.py) with `--country MWI` recomputes the gold answers from the raw snapshot files the bench pins, with plain pandas and none of Maguta's code:
 

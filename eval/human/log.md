@@ -10,7 +10,7 @@ None yet. Reviewers are being recruited (see [README](README.md)). This table wi
 
 ## Pilot with simulated reviewers, 1 December 2026
 
-> **Claude Opus 5.5 acting as three human reviewers.** The reviewers below were simulated by Anthropic's Claude Opus 5.5 at the author's request, to test the protocol and find faults before asking practitioners for their time. Their questions went to the live app and the replies they judged are real; their ratings are a model's and are **excluded from the trust target and from every results table.**
+> **Claude Opus 5.5 acting as three human reviewers.** The reviewers below were simulated by Anthropic's Claude Opus 5.5 to test the protocol and find faults before asking practitioners for their time. Their questions went to the live app and the replies they judged are real; their ratings are a model's and are **excluded from the trust target and from every results table.**
 
 Reviews: [A, food security analyst](reviews/simulated_A.md) · [B, markets and prices](reviews/simulated_B.md) · [C, information management](reviews/simulated_C.md).
 
