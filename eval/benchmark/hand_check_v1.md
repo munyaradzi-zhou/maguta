@@ -2,7 +2,7 @@
 
 **Sample:** the 27 questions listed under `hand_check` in [magutabench_v1.json](magutabench_v1.json), drawn at random (seed 6) when the bench was generated: a fifth of the 135.
 
-**Reviewer:** Claude, at the author's request, on 29 November 2026. The reviewer did not write the gold answers by hand; it recomputed them by a separate route. A check by a human reviewer is still welcome and would be recorded here.
+**Reviewer:** Claude (Anthropic), 29 November 2026. The reviewer did not write the gold answers by hand; it recomputed them by a separate route. A check by a human reviewer is still welcome and would be recorded here.
 
 **Method.** The gold answers come from Maguta's staging and analytics code by way of the knowledge graph. [hand_check.py](hand_check.py) recomputes them from the raw snapshot files with plain pandas and none of that code:
 

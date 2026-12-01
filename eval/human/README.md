@@ -9,7 +9,7 @@ Two studies measure the outcomes in Maguta's results framework that no benchmark
 
 ## Pilot: simulated reviewers
 
-Before recruiting, the protocol was run end to end with three reviewers **simulated by Claude Opus 5.5** (Anthropic's model, at the author's request), each given a distinct professional role, the two published briefs and a live session with the deployed app. Their questions went to the real app and every reply in the reviews is the app's actual reply. The reviewers' judgements are a model's, not people's.
+Before recruiting, the protocol was run end to end with three reviewers **simulated by Claude Opus 5.5** (Anthropic), each given a distinct professional role, the two published briefs and a live session with the deployed app. Their questions went to the real app and every reply in the reviews is the app's actual reply. The reviewers' judgements are a model's, not people's.
 
 - **What the pilot is for:** testing that the materials, the form and the session work, and finding faults a careful reader would find, before asking real people for their time.
 - **What it is not:** evidence of trust. Its ratings are excluded from the target above and from every results table.
