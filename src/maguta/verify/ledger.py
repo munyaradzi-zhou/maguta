@@ -53,6 +53,10 @@ _IDENTIFIERS_RE = re.compile(
 # Ids of things that are not citable: snapshots, runs, answers.
 _FOREIGN_ID_RE = re.compile(r"\b(?:snp|run|ans)_[0-9a-f]{8,}\b")
 _ELLIPSIS_RE = re.compile(r"\s*(?:\.{3}|\u2026|\[\.{3}\])\s*")
+_SCOPE_RE = re.compile(
+    r"\s*Maguta (?:holds|has|keeps) no\b|\s*Maguta (?:does not|doesn't) (?:hold|have)\b", re.I
+)
+_SECOND_CLAUSE_RE = re.compile(r"[;:]|\b(?:but|while|whereas|although|though|however)\b", re.I)
 _NEGATION_RE = re.compile(r"\b(?:no|not|none|neither|nor|never|without)\b|n't\b", re.I)
 # "Masvingo province" names the container, not the district of the same name.
 _PROVINCE_RE = re.compile(r"\b[a-z]+(?: [a-z]+)? province\b")
@@ -322,7 +326,7 @@ class _Checker:
         inherited = _paragraph_citations(parts)
         for i, sentence in enumerate(parts):
             ids, source = inherited[i]
-            if source is not None:
+            if source is not None and not _is_scope(sentence):
                 self.ledger.inherits[i] = source
             self.sentence(i, sentence, ids, _paragraph(parts, i))
         self.check_paraphrases()
@@ -331,6 +335,8 @@ class _Checker:
     def sentence(self, i: int, sentence: str, inherited: tuple[str, ...], paragraph: str) -> None:
         """Check one sentence; an uncited one is bound to its paragraph's next citation."""
         cited = tuple(dict.fromkeys(OUTPUT_ID_RE.findall(sentence)))
+        if not cited and _is_scope(sentence):
+            return  # about Maguta's own holdings, not a claim any passage could support
         for unknown in [c for c in cited if c not in self.seen]:
             self.add(
                 Claim(i, "citation", unknown, (unknown,), f"cites ids no tool returned: {unknown}")
@@ -516,6 +522,16 @@ class _Checker:
             else:
                 problem = f"{', '.join(ids)} does not support: {stated}"
                 self.add(Claim(i, "entailment", stated, ids, problem))
+
+
+def _is_scope(sentence: str) -> bool:
+    """'Maguta holds no health data, including on cholera.' A sentence that only says what
+    Maguta does not hold: one clause, no numbers, so nothing about the world rides on it."""
+    return (
+        _SCOPE_RE.match(sentence) is not None
+        and not numbers(sentence)
+        and not _SECOND_CLAUSE_RE.search(sentence)
+    )
 
 
 def _premise(passage: Mapping[str, Any]) -> str:
