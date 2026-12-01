@@ -1,0 +1,99 @@
+name: Weekly benchmark
+
+# The full MagutaBench, both countries, with K on gpt-4.1-mini, against the graph and report
+# index the benches pin (the data images). Weekly rather than nightly: a full run is about
+# 2.8M tokens. Signs in to Azure as id-maguta-ci through its main branch credential.
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"  # Mondays 03:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: weekly-benchmark
+  cancel-in-progress: false
+
+jobs:
+  bench:
+    name: MagutaBench, Zimbabwe and Malawi
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REGISTRY: ${{ vars.MAGUTA_REGISTRY }}
+      DATA_TAG: ${{ vars.MAGUTA_DATA_TAG }}
+      MAGUTA_AZURE_OPENAI_ENDPOINT: ${{ vars.MAGUTA_AZURE_OPENAI_ENDPOINT }}
+      MAGUTA_AZURE_OPENAI_USE_IDENTITY: "true"
+      MAGUTA_AZURE_OPENAI_CHAT_DEPLOYMENT: chat-mini  # gpt-4.1-mini, as in the reported results
+      MAGUTA_AZURE_OPENAI_EMBEDDING_DEPLOYMENT: embed-large
+      MAGUTA_NEO4J_URI: bolt://localhost:7687
+      MAGUTA_QDRANT_URL: http://localhost:6333
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --python 3.12
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Start the graph and the report index
+        id: data
+        run: |
+          # a throwaway password for the database inside this job
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "MAGUTA_NEO4J_PASSWORD=$password" >> "$GITHUB_ENV"
+          # registry sign in: exchange the Entra token for a registry token (AcrPull only)
+          token="$(az account get-access-token --query accessToken -o tsv)"
+          refresh="$(curl -fsS -X POST "https://$REGISTRY/oauth2/exchange" \
+            -d grant_type=access_token -d "service=$REGISTRY" \
+            --data-urlencode "access_token=$token" | jq -r .refresh_token)"
+          echo "::add-mask::$refresh"
+          echo "$refresh" | docker login "$REGISTRY" \
+            -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          docker run -d --name neo4j -p 7687:7687 -e "NEO4J_AUTH=neo4j/$password" \
+            "$REGISTRY/maguta-neo4j:$DATA_TAG"
+          docker run -d --name qdrant -p 6333:6333 "$REGISTRY/maguta-qdrant:$DATA_TAG"
+          for i in $(seq 1 60); do
+            if curl -fs localhost:6333/collections/fewsnet_reports > /dev/null \
+              && docker exec neo4j cypher-shell -u neo4j -p "$password" "RETURN 1" > /dev/null 2>&1
+            then exit 0; fi
+            sleep 2
+          done
+          docker logs neo4j | tail -20
+          exit 1
+
+      - name: Zimbabwe
+        run: uv run maguta bench run K --tag weekly
+
+      - name: Malawi
+        if: ${{ !cancelled() && steps.data.outcome == 'success' }}
+        run: uv run maguta bench run K --bench eval/benchmark/magutabench_mwi_v1.json --tag weekly
+
+      - name: Reports
+        if: ${{ !cancelled() && steps.data.outcome == 'success' }}
+        run: |
+          uv run maguta bench report
+          uv run maguta bench report --bench eval/benchmark/magutabench_mwi_v1.json
+          for f in eval/reports/magutabench_v1_weekly.md eval/reports/magutabench_mwi_v1_weekly.md; do
+            [ -f "$f" ] && sed -n '1,20p' "$f" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: magutabench-weekly
+          path: |
+            eval/reports/*_weekly.jsonl
+            eval/reports/*_weekly.md

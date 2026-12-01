@@ -410,6 +410,38 @@ def test_every_place_a_clause_names_needs_its_own_cited_figure() -> None:
     assert build_ledger(held, SEEN, as_of=AS_OF, places=["Matobo"]).ok
 
 
+PROVINCES = ["Mashonaland West province", "Matabeleland South province", "Masvingo province"]
+PROVINCES += ["Southern province", "Central province", "Masvingo", "Beitbridge"]
+
+
+def test_a_named_province_needs_a_cited_figure_inside_it() -> None:
+    # Found by the claim audit (multi_hop-012, K on gpt-4.1-mini): a false 'no districts'
+    # conclusion about one province shipped, citing a district of another.
+    seen = {A: {**SEEN[A], "province": "Matabeleland South"}}
+    wrong = f"No district in Mashonaland West province was drier than Beitbridge, 42.56% [{A}]."
+    found = build_ledger(wrong, seen, as_of=AS_OF, places=PROVINCES).problems()
+    assert found == [f"names mashonaland west but {A} is about matabeleland south"]
+    unnamed = f"No district in Mashonaland West was drier than Beitbridge, 42.56% [{A}]."
+    assert not build_ledger(unnamed, seen, as_of=AS_OF, places=PROVINCES).ok
+    right = f"In Matabeleland South, Beitbridge received 42.56% [{A}]."
+    assert build_ledger(right, seen, as_of=AS_OF, places=PROVINCES).ok
+    # a province sharing a district's name is read as the province only when written so
+    in_masvingo = {A: {**SEEN[A], "province": "Masvingo"}}
+    held = f"Beitbridge, in Masvingo province, received 42.56% [{A}]."
+    assert build_ledger(held, in_masvingo, as_of=AS_OF, places=PROVINCES).ok
+    district = f"Beitbridge received 42.56% [{A}], less than Masvingo."
+    found = build_ledger(district, in_masvingo, as_of=AS_OF, places=PROVINCES).problems()
+    assert found == [f"names masvingo but {A} is about beitbridge"]  # the district check
+
+
+def test_malawis_regions_are_named_only_as_regions() -> None:
+    seen = {A: {**SEEN[A], "place": "Balaka", "pcode": "MW301", "province": "Southern"}}
+    plain = f"Balaka, in central and southern Malawi, received 42.56% [{A}]."
+    assert build_ledger(plain, seen, as_of=AS_OF, places=[*PROVINCES, "Balaka"]).ok
+    named = f"Balaka in the Central region received 42.56% [{A}]."
+    assert not build_ledger(named, seen, as_of=AS_OF, places=[*PROVINCES, "Balaka"]).ok
+
+
 def test_numbers_in_a_figures_indicator_may_be_stated() -> None:
     bound = {
         "output_id": A,

@@ -71,7 +71,7 @@ from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.knowledge.graph import build_payload, load_graph, merge
 from maguta.knowledge.reports import Passage, ReportIndex, build_passages
 from maguta.provenance.answer import write_answer_bundle
-from maguta.provenance.brief import write_brief_bundle
+from maguta.provenance.brief import BRIEF_FORMAT, replay_brief, write_brief_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
 from maguta.tools.lookups import Lookups
 from maguta.tools.server import build_server
@@ -348,9 +348,25 @@ def districts(
 def replay_command(
     bundle: Annotated[Path, typer.Argument(help="Bundle written with --bundle.")],
 ) -> None:
-    """Rebuild the warehouse from a bundle's snapshots and check every figure reproduces."""
+    """Rebuild the warehouse from a bundle's snapshots and check every figure reproduces.
+
+    A brief's bundle replays every run its figures came from, recounts its derived counts
+    and finds each quoted passage in its report snapshot.
+    """
     settings = get_settings()
     store = SnapshotStore(settings.data_dir / "snapshots")
+    if json.loads(bundle.read_text(encoding="utf-8")).get("format") == BRIEF_FORMAT:
+        with tempfile.TemporaryDirectory() as workdir:
+            found = replay_brief(bundle, store, Path(workdir), Path.cwd())
+        typer.echo(
+            f"brief {found.brief_id}: {len(found.reproduced)} Results reproduced, "
+            f"{len(found.recounted)} counts recomputed, {len(found.passages)} passages found"
+        )
+        for problem in found.problems:
+            typer.secho(problem, fg=typer.colors.RED)
+        if not found.ok:
+            raise typer.Exit(code=1)
+        return
     with tempfile.TemporaryDirectory() as workdir:
         try:
             report = replay(bundle, store, Path(workdir))
