@@ -12,7 +12,7 @@ from maguta.analytics.prices import METHOD, WINDOW_MONTHS, price_key, price_resu
 from maguta.analytics.registry import ANALYSES
 from maguta.knowledge.graph import market_fnid
 from maguta.verify.ledger import build_ledger
-from maguta.verify.tidy import round_decimals
+from maguta.verify.tidy import drop_orphan_citations, round_decimals
 from tests.test_alps import MAIZE, _prices
 
 
@@ -87,3 +87,49 @@ def test_a_rounded_value_still_binds_to_its_figure() -> None:
         "The warning is 0.65 [res_0123456789abcdef].", {"res_0123456789abcdef": figure}
     )
     assert not wrong.ok
+
+
+# ---------- citations that support nothing ----------
+BEITBRIDGE_PHASE: dict[str, Any] = {
+    "output_id": "res_8124693ef35a5faa",
+    "indicator": "fews_net.max_zone_phase.cs",
+    "value": 3.0,
+    "pcode": "ZW1601",
+    "place": "Beitbridge",
+}
+NATIONAL: dict[str, Any] = {
+    "output_id": "res_898a09235862da59",
+    "indicator": "population.in_districts_with_phase3plus_zone.cs",
+    "value": 6956355.0,
+    "pcode": "ZW",
+    "place": "Zimbabwe",
+}
+SEEN = {f["output_id"]: f for f in (BEITBRIDGE_PHASE, NATIONAL)}
+
+
+def test_a_citation_that_supports_nothing_in_its_paragraph_is_dropped() -> None:
+    # the live answer: seven unclassified districts, then Beitbridge's phase as a source
+    draft = (
+        "The districts with no classification are Harare Rural, Mvurwi and Redcliff. "
+        "This list comes from the districts_at_phase lookup [res_8124693ef35a5faa]."
+    )
+    assert drop_orphan_citations(draft, SEEN) == (
+        "The districts with no classification are Harare Rural, Mvurwi and Redcliff. "
+        "This list comes from the districts_at_phase lookup."
+    )
+    grouped = "Unclassified: Mvurwi [res_8124693ef35a5faa, res_898a09235862da59]."
+    assert drop_orphan_citations(grouped, SEEN) == "Unclassified: Mvurwi [res_898a09235862da59]."
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        "Beitbridge is in Phase 3 [res_8124693ef35a5faa].",  # a number
+        "Beitbridge is classified. Its zone is in Crisis [res_8124693ef35a5faa].",  # its place
+        "The district is in Crisis [res_8124693ef35a5faa] (Phase 3).",  # a number after it
+        "Exposure is high nationally [res_898a09235862da59].",  # a national figure
+        "Something [res_0000000000000000].",  # unknown: the ledger reports it
+    ],
+)
+def test_a_citation_with_something_to_support_stays(kept: str) -> None:
+    assert drop_orphan_citations(kept, SEEN) == kept

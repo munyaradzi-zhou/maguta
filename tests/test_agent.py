@@ -595,3 +595,13 @@ def test_an_out_of_scope_answer_opens_with_its_scope_written_by_code() -> None:
     )
     again = lookup.with_scope(said).text
     assert again.count("Maguta holds no") == 1  # never twice
+
+
+def test_a_replaced_scope_sentence_leaves_no_dangling_connective() -> None:
+    said = lookup.Answer(
+        question="Cholera in Malawi?",
+        text="Maguta holds no direct data on cholera. However, FEWS NET reported X [psg_1].",
+        verified=True,
+        cited=(),
+    )
+    assert lookup.with_scope(said).text.endswith("\n\nFEWS NET reported X [psg_1].")

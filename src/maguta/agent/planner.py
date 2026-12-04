@@ -37,7 +37,7 @@ from maguta.agent.lookup import (
 )
 from maguta.verify.ledger import Ledger
 from maguta.verify.policy import best, decide
-from maguta.verify.tidy import round_decimals
+from maguta.verify.tidy import drop_orphan_citations, round_decimals
 
 MAX_STEPS = 5
 
@@ -230,7 +230,7 @@ class Planner:
         for attempt in range(MAX_REPAIRS + 1):
             turn = self._model.complete(messages, [])
             tokens += turn.tokens
-            text = round_decimals((turn.content or "").strip())
+            text = drop_orphan_citations(round_decimals((turn.content or "").strip()), final.seen)
             ledger = self._agent.ledger(text, final.seen, question)
             problems = ledger.problems()
             final.problems += problems

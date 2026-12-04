@@ -29,7 +29,7 @@ from maguta import observe
 from maguta.country import ZIMBABWE, Country
 from maguta.verify.ledger import OUTPUT_ID_RE, Entailer, Ledger, build_ledger
 from maguta.verify.policy import Outcome, Verdict, best, decide
-from maguta.verify.tidy import round_decimals
+from maguta.verify.tidy import drop_orphan_citations, round_decimals
 
 MAX_TOOL_ROUNDS = 4
 MAX_REPAIRS = 1
@@ -118,6 +118,11 @@ def scope_note(question: str) -> str | None:
     return f"Maguta holds no {named} data of its own."
 
 
+_CONNECTIVE_RE = re.compile(
+    r"^(?:however|but|that said|still|nevertheless|nonetheless|instead)\b,?\s*", re.I
+)
+
+
 def with_scope(answer: Answer) -> Answer:
     """Open the answer with its scope statement when its question needs one."""
     note = scope_note(answer.question)
@@ -127,7 +132,9 @@ def with_scope(answer: Answer) -> Answer:
         # the model's own scope sentence ("no direct data on cholera") gives way to the
         # statement of what Maguta does not hold at all
         _, _, rest = answer.text.lstrip().partition(". ")
-        answer.text = rest.lstrip()
+        # what followed it may lean on it ("However, FEWS NET ..."): stand it alone
+        rest = _CONNECTIVE_RE.sub("", rest.lstrip())
+        answer.text = rest[:1].upper() + rest[1:]
     if answer.text == REFUSAL:
         answer.text = f"{note} Nothing in FEWS NET's reports on it could be verified either."
     else:
@@ -356,7 +363,7 @@ class LookupAgent:
                     tool_text.append(output)
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
                 continue
-            text = round_decimals((turn.content or "").strip())
+            text = drop_orphan_citations(round_decimals((turn.content or "").strip()), seen)
             if not text:
                 # Reasoning models can end a turn with reasoning only: no text, no tool call.
                 # Nothing is not an answer: ask once more, then refuse.

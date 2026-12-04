@@ -64,7 +64,7 @@ An answer is split into sentences, and each sentence into clauses that end at a 
 | Paraphrases of a report are entailed by the cited passage | claims the passage does not make (judged by the chat model in one call) |
 | Citations are figure or passage ids | snapshot or run ids used as citations |
 
-Before the check, every decimal in a draft is shown to two places (0.6117 becomes 0.61; quotations and ids are left alone), so the number the reader sees is the number the ledger checks against its figure. An answer with no figure to cite, such as a list of districts without a classification, is labelled as such on the question page, which lists every lookup the answer made.
+Before the check, every decimal in a draft is shown to two places (0.6117 becomes 0.61; quotations and ids are left alone), so the number the reader sees is the number the ledger checks against its figure. A figure citation that supports nothing is dropped as well: its sentence states no number and its paragraph never names the figure's place (a district's phase cited after a list of other districts). An answer with no figure to cite, such as a list of districts without a classification, is labelled as such on the question page, which lists every lookup the answer made.
 
 A sentence without its own citation borrows the next report passage cited in its paragraph; computed figures lend no citation, their id must follow the figure. A failing answer goes back to the model once. If the rewrite still fails, the outcome policy keeps whichever draft holds more verified sentences and removes the failing ones (repair, saying how many were removed), or refuses when nothing verifiable is left. A removed sentence takes with it any sentence that borrowed its citation.
 
