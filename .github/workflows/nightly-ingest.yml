@@ -21,6 +21,10 @@ jobs:
     env:
       MAGUTA_DATA_DIR: ${{ github.workspace }}/data
       MAGUTA_HTTP_USER_AGENT: maguta-nightly (+https://github.com/munyaradzi-zhou/maguta)
+      # FDW's anonymous exports withhold its newest records while its counts include them,
+      # so every complete FEWS NET export needs the login (repository secrets)
+      MAGUTA_FEWSNET_USERNAME: ${{ secrets.MAGUTA_FEWSNET_USERNAME }}
+      MAGUTA_FEWSNET_PASSWORD: ${{ secrets.MAGUTA_FEWSNET_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 

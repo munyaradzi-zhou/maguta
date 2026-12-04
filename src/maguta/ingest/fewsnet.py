@@ -14,6 +14,11 @@ Findings from verifying the API on 2026-11-29 (anonymous and logged in):
 * Zimbabwe data is public: a login returned the same records. Maguta sends the optional
   login (HTTP Basic) when it is configured, since FDW shows some data only to registered
   users.
+* Found 2026-12-04: anonymous CSV exports withhold FDW's newest records while the
+  anonymous ``count`` still includes them. IPC phases for Zimbabwe came back 33,505 of
+  33,506 and Zimbabwe's population in need 176 of 178; logged in, every export matched
+  its count. The missing Malawi record was its national projection reported in November
+  2026. So the completeness check is kept strict and the nightly job signs in.
 
 Every export is checked against the API's record count before it is stored, so a short
 export is refused rather than silently analysed. Exports must therefore not be aggregated.
@@ -77,6 +82,11 @@ class FewsNetClient:
                 f"FDW {endpoint} export returned {received:,} of {expected:,} records for "
                 f"{params}; refusing it (aggregated or partial export)"
             )
+            if self._auth is None and received < expected:
+                msg += (
+                    ". Anonymous exports withhold FDW's newest records while the count "
+                    "includes them: set MAGUTA_FEWSNET_USERNAME and MAGUTA_FEWSNET_PASSWORD"
+                )
             raise IncompleteExportError(msg)
         return response
 

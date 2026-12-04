@@ -61,6 +61,22 @@ def test_export_refuses_partial_csv(fews: FewsNetClient) -> None:
             fews.export_csv("ipcphase", {"country_code": "ZW"})
 
 
+def test_a_short_anonymous_export_says_a_login_fixes_it(
+    fews: FewsNetClient, http_client: httpx.Client
+) -> None:
+    # FDW's anonymous exports leave out its newest records; its count does not
+    with respx.mock as router:
+        _route(router, count=3)
+        with pytest.raises(IncompleteExportError, match="set MAGUTA_FEWSNET_USERNAME"):
+            fews.export_csv("ipcphase", {"country_code": "ZW"})
+    signed_in = FewsNetClient(http_client, BASE, auth=httpx.BasicAuth("u", "p"))
+    with respx.mock as router:
+        _route(router, count=3)
+        with pytest.raises(IncompleteExportError) as refused:
+            signed_in.export_csv("ipcphase", {"country_code": "ZW"})
+    assert "MAGUTA_FEWSNET_USERNAME" not in str(refused.value)  # a login is no cure there
+
+
 def test_fetch_fewsnet_stores_verified_snapshot(fews: FewsNetClient, tmp_path: Path) -> None:
     store = SnapshotStore(tmp_path)
     with respx.mock as router:
