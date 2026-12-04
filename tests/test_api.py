@@ -16,10 +16,27 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from maguta import observe
 from maguta.agent.ask import Asker
-from maguta.api.app import Limiter, Service, answer_html, create_app, latest_brief
+from maguta.agent.lookup import Answer, ToolUse
+from maguta.api.app import (
+    Limiter,
+    Service,
+    answer_html,
+    create_app,
+    latest_brief,
+    looked_up,
+)
 from maguta.config import Settings
 from maguta.tools.server import build_server
-from tests.test_agent import BEITBRIDGE, PHASE, PHASE_ID, ScriptedModel, StubLookups, _text
+from tests.test_agent import (
+    BEITBRIDGE,
+    PEW,
+    PHASE,
+    PHASE_ID,
+    ScriptedModel,
+    StubLookups,
+    _text,
+    _tool,
+)
 
 ANSWER = f"Beitbridge is at phase 3 for October 2026 to January 2027 [{PHASE_ID}]."
 
@@ -53,6 +70,35 @@ def test_ask_returns_the_verified_answer_with_lineage_and_bundle() -> None:
     assert data["bundle"]["cited"] == [PHASE_ID]
     assert f'<span class="fig chip" tabindex="0">{PHASE_ID}' in data["html"]
     assert data["trace_url"] is None  # tracing off
+
+
+def test_ask_says_what_was_looked_up_and_rounds_decimals() -> None:
+    pew = PEW["output_id"]
+    model = ScriptedModel(
+        [
+            _tool("get_figures", {"pcode": "ZW1601"}),
+            _text(f"The warning in Beitbridge is 0.6194 [{pew}] for October 2026."),
+        ]
+    )
+    asker = Asker(build_server(StubLookups()), model, lambda: ["Beitbridge"])
+    data = _client(asker).post("/api/ask", json={"question": "Beitbridge warning?"}).json()
+    assert data["looked_up"] == ["get_figures (pcode ZW1601)"]
+    assert data["outcome"] == "pass"
+    assert f"0.62 [{pew}]" in data["answer"]  # four decimals shown as two, still checked
+    assert "0.6194" not in data["answer"]
+
+
+def test_looked_up_names_a_graph_query_without_its_cypher() -> None:
+    answer = Answer(question="q", text="", verified=False, cited=())
+    answer.tool_uses = [
+        ToolUse("graph_query", {"cypher": "MATCH (d) RETURN d", "params": None}, ()),
+        ToolUse("districts_at_phase", {"min_phase": 3, "country": "ZW"}, ()),
+        ToolUse("districts_at_phase", {"min_phase": 3, "country": "ZW"}, ()),
+    ]
+    assert looked_up(answer) == [
+        "graph_query (a read only graph query)",
+        "districts_at_phase (min_phase 3, country ZW)",
+    ]
 
 
 def test_ask_validates_before_spending_tokens() -> None:
@@ -92,6 +138,10 @@ def test_page_health_and_readiness() -> None:
     assert "Langfuse" in page.text
     assert client.get("/healthz").json() == {"status": "ok"}
     assert client.get("/readyz").status_code == 200
+    # the page wakes a sleeping app before the first question and retries a lost one once
+    assert "fetch('/readyz'" in page.text
+    assert 'id="status"' in page.text
+    assert "[502, 504].includes" in page.text
     down = TestClient(
         create_app(Service(asker=None, ready=lambda: False, limiter=Limiter(1, 1)))
     ).get("/readyz")

@@ -28,6 +28,7 @@ from maguta import observe
 from maguta.country import ZIMBABWE, Country
 from maguta.verify.ledger import OUTPUT_ID_RE, Entailer, Ledger, build_ledger
 from maguta.verify.policy import Outcome, Verdict, best, decide
+from maguta.verify.tidy import round_decimals
 
 MAX_TOOL_ROUNDS = 4
 MAX_REPAIRS = 1
@@ -35,7 +36,7 @@ MAX_EMPTY_REPLIES = 1  # an empty reply is asked again once, then refused
 EMPTY_REPLY_NUDGE = "Your last reply was empty. Call a tool, or answer the question."
 MAX_TOOL_CALLS = 12  # per answer; a lookup needing more should be a planned question
 SYSTEM_PROMPT = """You answer questions about food security in Zimbabwe and Malawi using
-Maguta's tools.
+Maguta's tools. Today is {today}.
 Maguta is this system (not a place or a market). Its prices are in US dollars per
 kilogram (USD/kg); it holds no other currency or unit.
 A question that names no country, and no place outside {home}, is about {home} only:
@@ -47,12 +48,20 @@ Rules:
 - Use the tools for every fact. Resolve place names with find_place first.
 - Every figure you state must come from a tool result. Write it with its unit and period,
   and cite its output_id in square brackets right after it, e.g. "phase 3 [res_0123456789abcdef]".
+  Give decimals to two places (0.61, not 0.6117).
+- A list of places or markets cites the figure behind each item, e.g. "Nsanje Boma,
+  stress [res_...]". A list built from what the data lacks (districts with no
+  classification) has no figure to cite: say which lookup it comes from.
 - Never calculate new figures: no sums, differences, averages or percentages of your own.
   If the tools do not hold the figure asked for, say so plainly.
 - If the question takes something as given (a price change, a phase, a figure), check it
   with the tools first. If the data contradict it, say so in the first sentence, with the
   figures; if the data cannot confirm it, say that, and do not explain it as if it were true.
-- For ALPS price warnings, mention when a market's reading is months behind the newest.
+  For a price change, get the market's monthly prices with market_prices and state the
+  price at each end of the period the question names, each cited.
+- For ALPS price warnings, mention when a market's reading is months behind the newest,
+  and say what the warning means in words (how far the price is above its usual level for
+  the season); a row's price is the observed price that month, worth giving too.
 - National totals are held under the country's P-code (ZW for Zimbabwe, MW for Malawi);
   prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
@@ -74,13 +83,16 @@ Rules:
   Prefer computed figures for numbers.
 - forecast_price returns model forecasts, not observations: call them forecasts, name
   the target month, give the prediction interval (not a confidence interval) with its
-  bounds cited, and never present a forecast as an observed price.
+  bounds cited, and never present a forecast as an observed price. Say what the interval
+  means (the price is expected to fall inside an 80% interval about 8 times in 10); do not
+  name the forecasting model.
 - Be brief: a few sentences, no headings.
 """
 
 REFUSAL = (
     "I could not produce an answer whose every figure traces to a Maguta result, so I am "
-    "not giving one. Try a narrower question, e.g. one district or one market."
+    "not giving one. Asking for one figure at a time can help: a district's phase or "
+    "rainfall, or a market's price or price warning."
 )
 
 
@@ -260,7 +272,8 @@ class LookupAgent:
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
         """Answer ``question``; ``context`` holds verified answers it may build on."""
-        prompt = SYSTEM_PROMPT.format(home=self.home.name)
+        today = self.as_of or date.today()
+        prompt = SYSTEM_PROMPT.format(home=self.home.name, today=f"{today:%d %B %Y}")
         messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
         if context:
             known = "\n".join(f"- {a.question}\n  {a.text}" for a in context)
@@ -301,7 +314,7 @@ class LookupAgent:
                     tool_text.append(output)
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
                 continue
-            text = (turn.content or "").strip()
+            text = round_decimals((turn.content or "").strip())
             if not text:
                 # Reasoning models can end a turn with reasoning only: no text, no tool call.
                 # Nothing is not an answer: ask once more, then refuse.
@@ -351,7 +364,7 @@ class LookupAgent:
         for f in figures:
             seen[f["output_id"]] = f
         result.tool_uses.append(
-            ToolUse(call.name, arguments, tuple(f["output_id"] for f in figures))
+            ToolUse(call.name, arguments, tuple(dict.fromkeys(f["output_id"] for f in figures)))
         )
         return json.dumps(payload, default=str)
 

@@ -24,7 +24,7 @@ from typing import Any
 import pandas as pd
 from neo4j import Driver
 
-from maguta.analytics import alps, rainfall
+from maguta.analytics import alps, prices, rainfall
 from maguta.analytics.registry import run_country
 from maguta.core.result import Result
 from maguta.core.snapshot import SnapshotStore
@@ -49,6 +49,8 @@ DEFAULT_RUNS: tuple[tuple[str, dict[str, str]], ...] = (
     ("need", {}),
     ("forecast", {"product": "Maize Grain (White)", "unit": "kg"}),
     ("forecast", {"product": "Maize Meal", "unit": "kg"}),
+    ("prices", {"product": "Maize Grain (White)", "unit": "kg"}),
+    ("prices", {"product": "Maize Meal", "unit": "kg"}),
 )
 
 
@@ -78,8 +80,8 @@ def category(result: Result) -> str | None:
 
 
 def market_fnid(result: Result) -> str | None:
-    """ALPS and forecast methods end with the FEWS NET market id they were fitted on."""
-    if result.method.startswith((alps.METHOD + ":", FORECAST_METHOD + ":")):
+    """ALPS, forecast and price methods end with the FEWS NET market id they are about."""
+    if result.method.startswith((alps.METHOD + ":", FORECAST_METHOD + ":", prices.METHOD + ":")):
         return result.method.rsplit(":", 1)[-1]
     return None
 

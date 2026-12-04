@@ -42,6 +42,29 @@ def _is_output_id(value: Any) -> bool:
     return isinstance(value, str) and OUTPUT_ID.fullmatch(value) is not None
 
 
+def price_series(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Monthly price figures grouped by market and product, with the first, last, lowest
+    and highest month picked out. Picking is not computing: each is one of the figures."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in rows:
+        groups.setdefault((str(r.get("market")), str(r["indicator"])), []).append(r)
+    out: list[dict[str, Any]] = []
+    for (market, indicator), found in groups.items():
+        months = sorted(found, key=lambda r: str(r["period_start"]))
+        out.append(
+            {
+                "market": market,
+                "indicator": indicator,
+                "first": months[0],
+                "last": months[-1],
+                "lowest": min(months, key=lambda r: r["value"]),
+                "highest": max(months, key=lambda r: r["value"]),
+                "months": months,
+            }
+        )
+    return out
+
+
 def build_server(
     lookups: Lookups,
     reports: ReportIndex | None = None,
@@ -96,9 +119,39 @@ def build_server(
     ) -> list[dict[str, Any]]:
         """Latest ALPS price warning per market (value is PEW; category Normal to Crisis).
 
+        PEW is how far the price sits above its seasonal trend, in standard errors; 0 or
+        below is the trend or under it. Each row's price is the observed price of that
+        market and month (USD/kg), its own figure to cite.
         country: 'ZW' (Zimbabwe) or 'MW' (Malawi); omitted, the home country.
         """
         return lookups.price_alerts(product, keep(country))
+
+    @server.tool(annotations=_READ_ONLY)
+    def market_prices(
+        market: str,
+        product: str = "maize_grain",
+        since: str | None = None,
+        until: str | None = None,
+        country: str | None = None,
+    ) -> dict[str, Any]:
+        """Observed retail prices (USD/kg), one figure per market and month.
+
+        market: a FEWS NET market id from find_place, a market name or part of it
+        (e.g. 'Mzuzu', 'Urban Average'), or a place: a country (ZW, 'Zimbabwe') gives its
+        national averages, a district its markets. since and until (YYYY-MM) bound the months; the
+        last 24 months are held, as monthly means (no weekly or daily prices).
+        For each market the reply gives its months oldest first, and points at four of
+        them: first and last month, lowest and highest price. Each is a stored figure with
+        its own output_id: cite the one whose value you state. To check a premise about a
+        price change, compare the figures at the ends of the period (and the lowest or
+        highest), stating each price with its month and id; never compute a change.
+        country: 'ZW' or 'MW'; omitted, any.
+        """
+        code = country.strip().upper() if country else None
+        rows = lookups.market_prices(
+            market, product, since, until, code if code in COUNTRY_CODES else None
+        )
+        return {"markets": price_series(rows)}
 
     @server.tool(annotations=_READ_ONLY)
     def forecast_price(
@@ -111,8 +164,8 @@ def build_server(
         omitted ('ZW' or 'MW'; omitted, the home country). Indicators: 'forecast.<product>.h<h>' is
         the point forecast for h months after the newest observed month; '.lo80'/'.hi80' and
         '.lo95'/'.hi95' are the bounds of its 80% and 95% intervals, each its own figure to
-        cite. The method names the model (naive, seasonal_naive or lightgbm, chosen per
-        horizon by backtest). These are model forecasts, not observed prices.
+        cite. The method records the model chosen per horizon by backtest. These are model
+        forecasts, not observed prices.
         """
         rows = lookups.forecasts(product, pcode, keep(country))
         return {
@@ -124,8 +177,12 @@ def build_server(
     @server.tool(annotations=_READ_ONLY)
     def districts_at_phase(
         min_phase: int = 3, scenario: str = "CS", country: str | None = None
-    ) -> list[dict[str, Any]]:
+    ) -> dict[str, Any]:
         """Districts with a livelihood zone at or above an IPC compatible phase.
+
+        Also lists by name the districts FEWS NET gives no classification in the scenario
+        (unclassified): for a question about missing classifications, that list is the
+        answer; say it comes from this lookup.
 
         scenario: CS (current), ML1 (near term projection) or ML2 (medium term projection).
         FEWS NET scenarios: cs is the current situation (the analysis month), ml1 the near
@@ -134,7 +191,11 @@ def build_server(
         whose period is the one the question names.
         country: 'ZW' (Zimbabwe) or 'MW' (Malawi); omitted, the home country.
         """
-        return lookups.districts_at_phase(min_phase, scenario, keep(country))
+        code = keep(country)
+        return {
+            "districts": lookups.districts_at_phase(min_phase, scenario, code),
+            "unclassified": lookups.unclassified(scenario, code),
+        }
 
     if traversal:
 

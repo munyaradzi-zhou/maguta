@@ -12,6 +12,7 @@
 #   MAGUTA_IMAGE_TAG [git short sha]
 #   MAGUTA_ENVIRONMENT_ID: an existing Container Apps environment to share (its resource id),
 #     with MAGUTA_LOCATION set to its region; empty creates a new one
+#   MAGUTA_MIN_REPLICAS [0]: 1 keeps one replica warm (review sessions; see review_window.sh)
 #   MAGUTA_BUILD [local]: "local" builds with Docker here and pushes (az acr login, Entra
 #     token); "acr" builds in Azure with ACR Tasks, which some subscriptions do not allow
 set -euo pipefail
@@ -37,6 +38,7 @@ params=(
   langfusePublicKey="${LANGFUSE_PUBLIC_KEY:-}"
   langfuseSecretKey="${LANGFUSE_SECRET_KEY:-}"
   langfuseHost="${LANGFUSE_BASE_URL:-${LANGFUSE_HOST:-https://cloud.langfuse.com}}"
+  minReplicas="${MAGUTA_MIN_REPLICAS:-0}"
 )
 
 echo "1/3 base resources in $rg"

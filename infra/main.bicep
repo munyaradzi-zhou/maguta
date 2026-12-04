@@ -3,8 +3,9 @@
 // One Container App runs three containers that share localhost (together 2 vCPU and 4 GiB,
 // the largest size a consumption app may have): the web service (port 8000,
 // the only one the ingress exposes), Neo4j with the knowledge graph baked into its image and
-// Qdrant with the report index baked into its image. It scales to zero when idle; the
-// first request after that waits for the three to start. The data is read only and is
+// Qdrant with the report index baked into its image. It scales to zero when idle (unless
+// minReplicas is 1, for review sessions); the first request after that waits for the
+// three to start, and the question page wakes the app before it asks. The data is read only and is
 // rebuilt by building new data images and redeploying.
 //
 // The app signs in to Azure OpenAI with its user assigned managed identity (role
@@ -53,6 +54,11 @@ param githubSubject string = 'repo:munyaradzi-zhou@58000286/maguta@1476042317'
 
 @description('Questions per day the public demo answers (bounds the model spend).')
 param questionsPerDay int = 300
+
+@description('Replicas kept running when idle: 0 scales to zero (the first request waits about a minute for the three containers); 1 keeps the demo warm during review sessions, at the idle rate. infra/review_window.sh switches it without a redeploy.')
+@minValue(0)
+@maxValue(1)
+param minReplicas int = 0
 
 var suffix = uniqueString(resourceGroup().id)
 var tags = { project: 'maguta', purpose: 'public demo' }
@@ -314,7 +320,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
         }
       ]
       scale: {
-        minReplicas: 0
+        minReplicas: minReplicas
         maxReplicas: 1 // the rate limits are counted in memory, exact for one replica
         rules: [{ name: 'http', http: { metadata: { concurrentRequests: '20' } } }]
       }

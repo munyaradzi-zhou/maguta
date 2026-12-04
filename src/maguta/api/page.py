@@ -48,7 +48,9 @@ button[disabled]{ opacity:0.6; cursor:progress; }
 .pill--pass{ background:var(--olive); color:#F1EFE2; }
 .pill--pass::before{ content:""; width:8px; height:8px; border-radius:50%; background:#4F8424; }
 .pill--repair{ background:var(--wheat); color:#1E2010; }
-.pill--refuse{ background:var(--stone); color:#1E2010; }
+.pill--refuse, .pill--uncited{ background:var(--stone); color:#1E2010; }
+#status{ color:var(--ink-body); font-size:0.9375rem; display:none; }
+#status.shown{ display:block; }
 #answer p, #answer li{ color:var(--ink); }
 #answer ul{ margin:0 0 var(--space-2); padding-left:1.25rem; }
 #answer li{ margin-bottom:var(--space-1); }
@@ -78,10 +80,52 @@ const box = document.getElementById('question');
 const go = document.getElementById('go');
 const result = document.getElementById('result');
 const error = document.getElementById('error');
+const status = document.getElementById('status');
 const LABELS = {pass: 'Verified', repair: 'Repaired: unverifiable sentences removed',
-  refuse: 'Refused: no answer could be traced to the data'};
+  refuse: 'Refused: no answer could be traced to the data',
+  uncited: 'No figure cited: see what was looked up below'};
+const WAKE_MS = 150000;  // the app scales to zero; three containers take about a minute
 let bundle = null;
 function esc(s){ const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function pause(ms){ return new Promise(r => setTimeout(r, ms)); }
+async function isReady(){
+  try { return (await fetch('/readyz', {cache: 'no-store'})).ok; } catch (e) { return false; }
+}
+// Wake the app on arrival, so the first question does not wait for it, and say so if it
+// is still asleep: a question sent to a waking app can lose its connection.
+async function wake(){
+  const shown = setTimeout(() => {
+    status.textContent = 'Maguta sleeps when idle and is starting up; this takes about a minute.';
+    status.classList.add('shown');
+  }, 1500);
+  const until = Date.now() + WAKE_MS;
+  let ok = await isReady();
+  while (!ok && Date.now() < until) { await pause(3000); ok = await isReady(); }
+  clearTimeout(shown);
+  status.classList.remove('shown');
+  return ok;
+}
+const awake = wake();
+async function post(question){
+  const r = await fetch('/api/ask', {method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({question, plan: document.getElementById('plan').checked})});
+  let data = null;
+  try { data = await r.json(); } catch (e) { data = null; }
+  return {r, data};
+}
+// One retry when the connection, not Maguta, failed: no reply, a gateway error, or a
+// page that is not Maguta's JSON. A refusal or a rate limit is an answer, not retried.
+async function ask(question){
+  let reply = null;
+  try { reply = await post(question); } catch (e) { reply = null; }
+  const lost = reply === null || reply.data === null || [502, 504].includes(reply.r.status);
+  if (!lost) return reply;
+  go.textContent = 'Reconnecting…';
+  await wake();
+  go.textContent = 'Answering…';
+  return post(question);
+}
 for (const b of document.querySelectorAll('.example')) {
   b.addEventListener('click', () => { box.value = b.textContent; box.focus(); });
 }
@@ -92,17 +136,18 @@ form.addEventListener('submit', async (e) => {
   go.disabled = true; go.textContent = 'Answering…';
   error.classList.remove('shown');
   try {
-    const r = await fetch('/api/ask', {method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({question, plan: document.getElementById('plan').checked})});
-    const data = await r.json();
+    await awake;
+    const {r, data} = await ask(question);
+    if (data === null) throw new Error('Maguta did not reply; please try again in a minute.');
     if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'request failed');
     bundle = data.bundle;
     const pill = document.getElementById('pill');
-    pill.className = 'pill pill--' + data.outcome;
-    pill.textContent = LABELS[data.outcome] || data.outcome;
+    const kind = data.outcome === 'pass' && !data.cited.length ? 'uncited' : data.outcome;
+    pill.className = 'pill pill--' + kind;
+    pill.textContent = LABELS[kind] || data.outcome;
     document.getElementById('answer').innerHTML = data.html;
     const notes = [];
+    if ((data.looked_up || []).length) notes.push('Looked up: ' + data.looked_up.join('; '));
     for (const s of data.steps || []) notes.push('Step ' + s.id + ': ' + s.question);
     for (const c of data.caveats || []) notes.push('Caveat: ' + c);
     for (const s of data.removed || []) notes.push('Removed: ' + s);
@@ -180,6 +225,7 @@ that combine several lookups)</label>
 </div>
 </form>
 <ul class="examples" aria-label="Example questions">{examples}</ul>
+<p id="status" role="status"></p>
 <p id="error" role="alert"></p>
 <section id="result" aria-live="polite">
 <span id="pill" class="pill"></span>

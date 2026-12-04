@@ -39,6 +39,11 @@ RETURN r.output_id AS output_id, r.indicator AS indicator, r.value AS value, r.u
 COUNTRY_PCODE_LEN = 2
 
 
+def _month_start(iso: str | None) -> str | None:
+    """'2026-03' or '2026-03-15' as the month's first day, the form periods start on."""
+    return f"{iso[:7]}-01" if iso else None
+
+
 def _month(iso: str) -> int:
     year, month = iso.split("-")[:2]
     return int(year) * 12 + int(month)
@@ -54,10 +59,13 @@ class Lookups:
         return rows
 
     def find_place(self, name: str) -> list[dict[str, Any]]:
-        """Places and markets whose name contains ``name`` (case insensitive)."""
+        """Places and markets whose name contains ``name`` (case insensitive), or whose
+        P-code or FEWS NET market id is ``name`` (a query may return codes, not names)."""
         return self._read(
             """
-            MATCH (n) WHERE (n:Place OR n:Market) AND toLower(n.name) CONTAINS toLower($name)
+            MATCH (n) WHERE (n:Place OR n:Market)
+              AND (toLower(n.name) CONTAINS toLower($name)
+                   OR n.pcode = toUpper($name) OR n.fnid = toUpper($name))
             OPTIONAL MATCH (n)-[:PART_OF|LOCATED_IN]->(parent:Place)
             RETURN CASE WHEN n:Market THEN 'market' WHEN n:District THEN 'district'
                         WHEN n:Province THEN 'province' ELSE 'country' END AS kind,
@@ -72,13 +80,15 @@ class Lookups:
         """Every figure about the place with this P-code, optionally one indicator family.
 
         A province holds no figures of its own, so its districts' figures are returned,
-        each named by its district.
+        each named by its district. Monthly observed prices (``price.``) come only when the
+        indicator asks for them: two years of months per market would bury the rest.
         """
         return self._read(
             """
             MATCH (r:Result)-[:ABOUT]->(at:Place)
             WHERE (at.pcode = $pcode OR (at)-[:PART_OF]->(:Province {pcode: $pcode}))
               AND ($indicator IS NULL OR r.indicator STARTS WITH $indicator)
+              AND ($indicator IS NOT NULL OR NOT r.indicator STARTS WITH 'price.')
             """
             + _FIGURE
             + " ORDER BY indicator, market, period_start",
@@ -173,7 +183,70 @@ class Lookups:
             newest[r["country"]] = max(newest.get(r["country"], month), month)
         for r in rows:
             r["months_behind_newest"] = newest[r["country"]] - _month(r["period_start"])
+        self._attach_prices(rows)
         return rows
+
+    def _attach_prices(self, alerts: list[dict[str, Any]]) -> None:
+        """Each ALPS row gets the observed price of its market and month, as its own
+        figure under ``price`` (a warning says how unusual a price is, not what it is)."""
+        keys = [
+            {"fnid": r["method"].rsplit(":", 1)[-1], "month": r["period_start"]}
+            for r in alerts
+            if r.get("method") and r.get("period_start")
+        ]
+        if not keys:
+            return
+        found = self._read(
+            """
+            UNWIND $keys AS k
+            MATCH (r:Result)-[:AT_MARKET]->(:Market {fnid: k.fnid})
+            WHERE r.indicator STARTS WITH 'price.' AND r.period_start = k.month
+            """
+            + _FIGURE,
+            keys=keys,
+        )
+        by_key = {(f["market"], f["period_start"], f["indicator"]): f for f in found}
+        for r in alerts:
+            product = str(r["indicator"]).removeprefix("alps.")
+            price = by_key.get((r.get("market"), r.get("period_start"), f"price.{product}"))
+            if price is not None:
+                r["price"] = price
+
+    def market_prices(
+        self,
+        market: str,
+        product: str = "maize_grain",
+        since: str | None = None,
+        until: str | None = None,
+        country: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Observed monthly prices at the markets whose FEWS NET id is ``market`` or whose
+        name contains it, or at the markets of the place it names (P-code or name): a
+        country holds its national averages, a district its own markets. Oldest month
+        first. ``since`` and ``until`` (YYYY-MM or YYYY-MM-DD) bound the months; the
+        product matches by its words, as in ``price_alerts``."""
+        words = [w for w in re.split(r"[^a-z0-9]+", product.lower()) if w]
+        return self._read(
+            """
+            MATCH (r:Result)-[:AT_MARKET]->(mk:Market) WHERE r.indicator STARTS WITH 'price.'
+              AND all(w IN $words WHERE r.indicator CONTAINS w)
+              AND (mk.fnid = $market OR toLower(mk.name) CONTAINS toLower($market)
+                   OR EXISTS {
+                     MATCH (r)-[:ABOUT]->(at:Place)
+                     WHERE at.pcode = toUpper($market) OR toLower(at.name) = toLower($market)
+                   })
+              AND ($country IS NULL OR mk.fnid STARTS WITH $country)
+              AND ($since IS NULL OR r.period_start >= $since)
+              AND ($until IS NULL OR r.period_start <= $until)
+            """
+            + _FIGURE
+            + " ORDER BY market, indicator, period_start",
+            market=market,
+            words=words,
+            country=country,
+            since=_month_start(since),
+            until=_month_start(until),
+        )
 
     def forecasts(
         self, product: str = "maize_grain", pcode: str | None = None, country: str | None = None
@@ -219,6 +292,25 @@ class Lookups:
             scenario=scenario,
             country=country,
         )
+
+    def unclassified(self, scenario: str = "CS", country: str | None = None) -> list[str]:
+        """Names of the districts FEWS NET gives no phase in a scenario: the gap a list
+        of classified districts cannot show, read from the graph rather than a model's
+        own query."""
+        rows = self._read(
+            """
+            MATCH (d:District)
+            WHERE ($country IS NULL OR d.pcode STARTS WITH $country)
+              AND NOT EXISTS {
+                MATCH (:Result {indicator: 'fews_net.max_zone_phase.' + toLower($scenario)})
+                      -[:ABOUT]->(d)
+              }
+            RETURN d.name AS name ORDER BY name
+            """,
+            scenario=scenario,
+            country=country,
+        )
+        return [str(r["name"]) for r in rows]
 
     def stored(self, output_ids: list[str]) -> list[dict[str, Any]]:
         """The stored record of each figure: what a query row cites, from the graph itself."""

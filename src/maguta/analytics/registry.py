@@ -16,6 +16,7 @@ import pandas as pd
 from maguta.analytics.alps import alps_by_market, latest_results, monthly_usd_prices
 from maguta.analytics.food_insecurity import district_phases, phase_results
 from maguta.analytics.need import need_results
+from maguta.analytics.prices import price_results
 from maguta.analytics.rainfall import season_results, season_to_date
 from maguta.core.result import Result
 from maguta.country import ZIMBABWE, Country, country
@@ -58,6 +59,11 @@ def _forecast(db: Path, params: Mapping[str, str]) -> list[Result]:
     return latest_forecasts(frames["fewsnet_prices"], params["product"], params["unit"], inputs)
 
 
+def _prices(db: Path, params: Mapping[str, str]) -> list[Result]:
+    frames, inputs = read_tables(db, "fewsnet_prices")
+    return price_results(frames["fewsnet_prices"], params["product"], params["unit"], inputs)
+
+
 def _need(db: Path, params: Mapping[str, str]) -> list[Result]:
     frames, inputs = read_tables(db, "fewsnet_population")
     month = pd.Timestamp(params["reporting_month"]) if params.get("reporting_month") else None
@@ -70,6 +76,7 @@ ANALYSES: dict[str, Analysis] = {
     "rainfall": _rainfall,
     "districts": _districts,
     "need": _need,
+    "prices": _prices,
 }
 
 
