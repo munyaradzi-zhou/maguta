@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -29,12 +30,10 @@ DRIEST = 5
 FRESH_MONTHS = 3  # an ALPS reading further behind the newest market is reported as a gap
 POINT_DOTS = 2  # 'forecast.<product>.h1' is a point; bounds add a third part
 OUTLOOK_PASSAGES = 2  # the first key messages; the report link holds the rest
-NAMED_MARKETS = 5  # price warnings named one by one; the rest are counted
-SCENARIO_TEXT = {
-    "cs": "the current situation for October 2026",
-    "ml1": "the projection for October 2026 to January 2027",
-    "ml2": "the projection for February to May 2027",
-}
+NAMED_MARKETS = 5  # raised price warnings named one by one; the rest are counted
+SCENARIOS = ("cs", "ml1", "ml2")
+RAISED = {"stress", "alert", "crisis"}  # ALPS phases from 0.25 standard errors up
+MONTHS_PER_YEAR = 12
 
 
 class Reports(Protocol):
@@ -81,7 +80,7 @@ class Card:
 class Brief:
     country: str
     as_of: date
-    month: str  # the month the brief reports on, e.g. "November 2026"
+    month: str  # the month its data describe: FEWS NET's current situation, "October 2026"
     headline: list[Segment]
     stat: Fig
     stat_caption: str
@@ -91,6 +90,8 @@ class Brief:
     gaps: list[str] = field(default_factory=list)
     # FEWS NET's people in need, shown first and large: the planning number, not exposure
     need: list[Segment] = field(default_factory=list)
+    # what each source's figures cover, e.g. "rainfall from 1 October to 20 November 2026"
+    data: list[str] = field(default_factory=list)
 
     def text(self) -> str:
         """Every sentence of the brief as plain text with ids in brackets (for checking)."""
@@ -107,6 +108,7 @@ class Brief:
             "country": self.country,
             "as_of": self.as_of.isoformat(),
             "month": self.month,
+            "data": self.data,
             "need": segs(self.need),
             "headline": segs(self.headline),
             "stat": {"id": self.stat.id, "text": self.stat.text, "caption": self.stat_caption},
@@ -154,6 +156,27 @@ def _month_name(iso: str) -> str:
     return f"{date.fromisoformat(iso[:10]):%B %Y}"
 
 
+def _months_back(iso: str, n: int) -> str:
+    """The first day of the month ``n`` months before ``iso``'s, as YYYY-MM-DD."""
+    d = date.fromisoformat(iso[:10])
+    total = d.year * MONTHS_PER_YEAR + d.month - 1 - n
+    return f"{total // MONTHS_PER_YEAR:04d}-{total % MONTHS_PER_YEAR + 1:02d}-01"
+
+
+def scenario_text(scenario: str, row: Mapping[str, Any] | None) -> str:
+    """A FEWS NET scenario named by its own period: 'the current situation for October
+    2026', 'the projection for February to May 2027'."""
+    if row is None:
+        return {"cs": "the current situation", "ml1": "the near term projection"}.get(
+            scenario, "the medium term projection"
+        )
+    start, end = (date.fromisoformat(str(row[k])[:10]) for k in ("period_start", "period_end"))
+    if scenario == "cs":
+        return f"the current situation for {start:%B %Y}"
+    first = f"{start:%B}" + (f" {start.year}" if start.year != end.year else "")
+    return f"the projection for {first} to {end:%B %Y}"
+
+
 # ---------- composing ----------
 class _Composer:
     def __init__(
@@ -198,9 +221,14 @@ class _Composer:
         ml2 = self.lookups.by_indicator("fews_net.max_zone_phase.ml2", here)
         rain = self.lookups.by_indicator("rainfall.season_to_date_pct_of_average", here)
         exposure = {
-            s: self.national(f"population.in_districts_with_phase3plus_zone.{s}")
-            for s in SCENARIO_TEXT
+            s: self.national(f"population.in_districts_with_phase3plus_zone.{s}") for s in SCENARIOS
         }
+        # each scenario named by the period of its own figures, not by the print date
+        self.text = {
+            s: scenario_text(s, exposure[s] or (cs[0] if s == "cs" and cs else None))
+            for s in SCENARIOS
+        }
+        when = self.text["cs"].removeprefix("the current situation for ")
         alerts = self.lookups.price_alerts("maize grain", here)
         forecasts = self.lookups.forecasts("maize grain", here)
         districts = self.lookups.districts(here)
@@ -215,7 +243,8 @@ class _Composer:
             str(len(crisis_cs)),
         )
         n_ml2 = self.derived(
-            "count: districts whose highest zone phase is 3 or above, February to May 2027",
+            "count: districts whose highest zone phase is 3 or above, "
+            + self.text["ml2"].removeprefix("the projection for "),
             len(crisis_ml2),
             "districts",
             crisis_ml2,
@@ -237,21 +266,21 @@ class _Composer:
         # Under the headline figure, the sentence it begins (the figure is not repeated).
         headline: list[Segment] = [
             "people live in districts with at least one livelihood zone in Crisis (IPC Phase 3) "
-            "or worse in FEWS NET's current situation for October 2026 (everyone in such a "
+            f"or worse in FEWS NET's {self.text['cs'].removeprefix('the ')} (everyone in such a "
             "district, not only those in need)",
         ]
         if exposure["ml2"] is not None:
             headline += [
                 ", and ",
                 self.fig(exposure["ml2"], people(exposure["ml2"]["value"])),
-                " in the projection for February to May 2027"
+                f" in {self.text['ml2']}"
                 + (f", {self.c.ml2_season}." if self.c.ml2_season else "."),
             ]
         else:
             headline.append(".")
 
         cards = [
-            Card("Districts in Phase 3 or above", n_cs, f"of {len(cs)} classified, October 2026"),
+            Card("Districts in Phase 3 or above", n_cs, f"of {len(cs)} classified, {when}"),
             Card(
                 f"Driest district: {driest[0]['place']}",
                 self.fig(driest[0], pct(driest[0]["value"])),
@@ -271,19 +300,19 @@ class _Composer:
 
         sections = [
             self.food_insecurity(n_cs, n_ml2, exposure, cs),
-            self.prices(alerts, forecasts),
+            self.prices(alerts, forecasts, self.lookups.latest_prices("maize grain", here)),
             self.rainfall(n_dry, driest, rain),
             self.outlook(),
         ]
         brief = Brief(
             country=self.c.name,
             as_of=self.as_of,
-            month=f"{self.as_of:%B %Y}",
+            month=when,
             headline=headline,
             stat=stat,
             stat_caption=(
                 "people living in districts with a zone in Phase 3 or above (exposure, not "
-                "need), October 2026"
+                f"need), {when}"
             ),
             need=self.need(),
             cards=cards,
@@ -291,7 +320,23 @@ class _Composer:
             figures=self.figures,
         )
         brief.gaps = self.gaps(cs, rain, alerts, districts)
+        brief.data = self.coverage(when, rain)
         return brief
+
+    def coverage(self, when: str, rain: Sequence[dict[str, Any]]) -> list[str]:
+        """What period each kind of figure covers, so the brief is dated by its data."""
+        out = [f"FEWS NET classifications for {when}"]
+        prices = [
+            f
+            for f in self.figures.values()
+            if str(f.get("indicator", "")).startswith(("price.", "alps."))
+        ]
+        if prices:
+            newest = max(str(f["period_start"]) for f in prices)
+            out.append(f"maize prices for {_month_name(newest)}")
+        if rain:
+            out.append(f"CHIRPS rainfall from {_span(rain[0])}")
+        return out
 
     def need(self) -> list[Segment]:
         """FEWS NET's population in need, now and projected, both bounds cited."""
@@ -331,10 +376,10 @@ class _Composer:
             [
                 "FEWS NET classifies ",
                 n_cs,
-                " districts with at least one livelihood zone in Phase 3 or above in the current "
-                "situation for October 2026, and ",
+                " districts with at least one livelihood zone in Phase 3 or above in "
+                f"{self.text['cs']}, and ",
                 n_ml2,
-                " in the projection for February to May 2027.",
+                f" in {self.text['ml2']}.",
             ]
         )
         if exposure.get("ml1") is not None:
@@ -342,7 +387,7 @@ class _Composer:
             assert row is not None
             s.paragraphs.append(
                 [
-                    "From October 2026 to January 2027, ",
+                    "From " + self.text["ml1"].removeprefix("the projection for ") + ", ",
                     self.fig(row, people(row["value"])),
                     " people live in such districts. These counts are people exposed, not people "
                     "in need: a district counts when any one of its zones is in Phase 3.",
@@ -357,77 +402,163 @@ class _Composer:
         return s
 
     def prices(
-        self, alerts: Sequence[dict[str, Any]], forecasts: Sequence[dict[str, Any]]
+        self,
+        alerts: Sequence[dict[str, Any]],
+        forecasts: Sequence[dict[str, Any]],
+        levels: Sequence[dict[str, Any]] = (),
     ) -> Section:
         s = Section("prices", "Markets", "Maize prices")
+        if levels:
+            s.paragraphs.append(self.price_levels(levels))
         fresh = [a for a in alerts if a.get("months_behind_newest", 0) <= FRESH_MONTHS]
         if fresh:
-            month = _month_name(fresh[0]["period_start"])
-            categories = {str(a.get("category") or "").lower() for a in fresh}
-            ending = (
-                f", all in {categories.pop()}, {month}." if len(categories) == 1 else f", {month}."
+            s.paragraphs.append(self.warnings(fresh))
+        s.paragraphs += self.forecast_lines(forecasts)
+        return s
+
+    def price_levels(self, levels: Sequence[dict[str, Any]]) -> list[Segment]:
+        """What maize costs: each national average against a year earlier, and the range
+        across local markets. Every price is a stored figure; the count is derived."""
+        month = str(levels[0]["period_start"])
+        national = [r for r in levels if r.get("pcode") == self.c.pcode]
+        local = [r for r in levels if r.get("pcode") != self.c.pcode]
+        out: list[Segment] = []
+        if national:
+            out.append(f"Retail white maize grain in {_month_name(month)}: ")
+        for i, r in enumerate(national):
+            if i:
+                out.append("; ")
+            out += [f"{_market(str(r['market']))} ", self.fig(r, usd(r["value"])), " USD/kg"]
+            earlier = _months_back(month, MONTHS_PER_YEAR)
+            fnid = str(r.get("method", "")).rsplit(":", 1)[-1]
+            before = self.lookups.market_prices(fnid, "maize grain", earlier, earlier)
+            if before:
+                b = before[0]
+                out += [", against ", self.fig(b, usd(b["value"])), " USD/kg a year earlier"]
+        if national:
+            out.append(". ")
+        if len(local) > 1:
+            low = min(local, key=lambda r: r["value"])
+            high = max(local, key=lambda r: r["value"])
+            n = self.derived(
+                f"count: local markets with an observed maize grain price, {_month_name(month)}",
+                len(local),
+                "markets",
+                local,
+                str(len(local)),
             )
-            # highest first: name the first few, count the rest
-            named = fresh[:NAMED_MARKETS]
-            warnings = [self.fig(a, f"{_market(a['market'])} {a['value']:.2f}") for a in named]
-            listed = _join(warnings)
-            if len(fresh) > len(named):
-                rest = len(fresh) - len(named)
-                listed = [*_join(warnings, last=", "), f", and {rest} other markets lower"]
-            s.paragraphs.append(
-                [
-                    "ALPS price warnings for white maize grain, where 0 is the seasonal trend and "
-                    "1 is one standard error above it: ",
-                    *listed,
-                    ending,
-                ]
+            if not national:
+                out.append(f"Retail white maize grain in {_month_name(month)}, across ")
+            else:
+                out.append("Across ")
+            out += [
+                n,
+                " local markets: from ",
+                self.fig(low, usd(low["value"])),
+                f" USD/kg in {_market(str(low['market']))} to ",
+                self.fig(high, usd(high["value"])),
+                f" USD/kg in {_market(str(high['market']))}.",
+            ]
+        return out
+
+    def warnings(self, fresh: Sequence[dict[str, Any]]) -> list[Segment]:
+        """ALPS warnings in words: the markets in stress or worse by name, each with its
+        observed price, and the rest counted as normal (never 'lower', never negative)."""
+        month = _month_name(fresh[0]["period_start"])
+        raised = [a for a in fresh if str(a.get("category") or "").lower() in RAISED]
+        normal = [a for a in fresh if a not in raised]
+        out: list[Segment] = [
+            "ALPS price warnings measure how far a market's price sits above its usual level "
+            "for the season, in standard errors: from 0.25 is stress, from 1 alert, from 2 "
+            "crisis. "
+        ]
+        if raised:
+            named = raised[:NAMED_MARKETS]
+            out.append(f"In stress or worse in {month}: ")
+            for i, a in enumerate(named):
+                if i:
+                    out.append("; ")
+                out += [f"{_market(str(a['market']))}, warning ", self.fig(a, f"{a['value']:.2f}")]
+                price = a.get("price")
+                if isinstance(price, dict) and price["output_id"] not in self.figures:
+                    out += [", at ", self.fig(price, usd(price["value"])), " USD/kg"]
+            if len(raised) > len(named):
+                more = raised[len(named) :]
+                rest = self.derived(
+                    f"count: further markets in stress or worse, {month}",
+                    len(more),
+                    "markets",
+                    more,
+                    str(len(more)),
+                )
+                out += ["; and ", rest, " more"]
+            out.append(". ")
+        if normal:
+            n = self.derived(
+                f"count: markets with a current ALPS reading below stress, {month}",
+                len(normal),
+                "markets",
+                normal,
+                str(len(normal)),
             )
+            if raised:
+                out += ["The other ", n, " markets with a current reading are normal."]
+            else:
+                out += ["All ", n, f" markets with a current reading are normal in {month}."]
+        return out
+
+    def forecast_lines(self, forecasts: Sequence[dict[str, Any]]) -> list[list[Segment]]:
+        """Urban average forecasts with their 80% intervals, and one sentence on what an
+        interval means; the model behind each stays in its lineage, not in the text."""
         urban = [f for f in forecasts if f.get("market") == "Urban Average"]
         points = sorted(
             (f for f in urban if f["indicator"].count(".") == POINT_DOTS),
             key=lambda f: f["period_start"],
         )
+        if not points:
+            return []
+
+        def bound(point: dict[str, Any], tag: str) -> dict[str, Any] | None:
+            return next(
+                (
+                    f
+                    for f in urban
+                    if f["indicator"] == f"{point['indicator']}.{tag}"
+                    and f["period_start"] == point["period_start"]
+                ),
+                None,
+            )
+
+        out: list[list[Segment]] = [
+            [
+                "Forecasts for the urban average, each with the range its price is expected to "
+                "fall in eight times out of ten (an 80% interval, sized from the errors of past "
+                "forecasts):"
+            ]
+        ]
         for point in points:
-            lo = next(
-                (
-                    f
-                    for f in urban
-                    if f["indicator"] == point["indicator"] + ".lo80"
-                    and f["period_start"] == point["period_start"]
-                ),
-                None,
-            )
-            hi = next(
-                (
-                    f
-                    for f in urban
-                    if f["indicator"] == point["indicator"] + ".hi80"
-                    and f["period_start"] == point["period_start"]
-                ),
-                None,
-            )
             line: list[Segment] = [
-                f"Forecast, urban average, {_month_name(point['period_start'])}: ",
+                f"{_month_name(point['period_start'])}: ",
                 self.fig(point, usd(point["value"])),
                 " USD/kg",
             ]
+            lo, hi = bound(point, "lo80"), bound(point, "hi80")
             if lo is not None and hi is not None:
                 line += [
-                    ", 80% prediction interval ",
+                    ", likely between ",
                     self.fig(lo, usd(lo["value"])),
-                    " to ",
+                    " and ",
                     self.fig(hi, usd(hi["value"])),
                 ]
-            line.append(f" ({point['method'].split(':')[1].replace('_', ' ')} model).")
-            s.paragraphs.append(line)
-        if points:
-            s.paragraphs.append(
-                [
-                    "Forecasts are indicative; the backtest and model card are in "
-                    "eval/reports/forecast_backtest_v1.md."
-                ]
-            )
-        return s
+            line.append(".")
+            out.append(line)
+        out.append(
+            [
+                "Forecasts are indicative, never observed prices; the backtest and model card "
+                "are in eval/reports/forecast_backtest_v1.md."
+            ]
+        )
+        return out
 
     def rainfall(
         self, n_dry: Fig, driest: Sequence[dict[str, Any]], rain: Sequence[dict[str, Any]]
@@ -513,6 +644,7 @@ def _span(row: Mapping[str, Any]) -> str:
 def _market(name: str) -> str:
     """A market as a sentence names it: 'urban average'; FEWS NET's 'Nsanje, Nsanje Boma'
     (district, market) as 'Nsanje Boma (Nsanje)', so the comma does not split the list."""
+    name = re.sub(r"\s*\(open market\)", "", name, flags=re.IGNORECASE)
     if name.endswith(" Average"):
         return name.lower()
     district, _, market = name.partition(", ")

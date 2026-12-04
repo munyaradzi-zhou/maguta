@@ -344,6 +344,11 @@ def test_observed_prices_by_market_and_beside_each_warning(
     assert lookups.market_prices("urban", country="MW") == []
     assert lookups.market_prices("Zimbabwe") == lookups.market_prices("ZW") == series
     assert lookups.market_prices("urban", "maize meal") == []
+    latest = lookups.latest_prices("maize grain", "ZW")
+    assert {f["period_start"] for f in latest} == {"2026-10-01"}  # the newest month only
+    assert levels[2].output_id in {f["output_id"] for f in latest}
+    assert [f["value"] for f in latest] == sorted(f["value"] for f in latest)
+    assert lookups.latest_prices("maize grain", "MW") == []
 
     alert = next(a for a in lookups.price_alerts() if a["market"] == "Urban Average")
     assert alert["price"]["output_id"] == levels[2].output_id  # the same market and month

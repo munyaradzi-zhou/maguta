@@ -48,7 +48,7 @@ def summary(brief: Brief) -> str:
     """Plain text, under ``MAX_CHARS``; the brief's link carries the lineage."""
     texts = {c.title: (c.fig.text, c.caption) for c in brief.cards}
     parts = [
-        f"{brief.country} food security, {brief.month}.",
+        f"{brief.country} food security, {brief.month} data.",
         "".join(x if isinstance(x, str) else x.text for x in brief.need),
         f"{brief.stat.text} live in districts with a zone in IPC Phase 3+ (exposure, not need).",
     ]
