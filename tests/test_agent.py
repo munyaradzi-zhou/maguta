@@ -551,3 +551,47 @@ def test_a_content_filter_block_becomes_a_refusal_that_says_why() -> None:
     other = httpx2.Response(400, json={"error": {"code": "bad", "message": "no"}})
     with pytest.raises(Exception, match="400"):
         AzureChat(settings, transport=httpx2.MockTransport(lambda _: other)).complete([], [])
+
+
+# ---------- scope statements ----------
+@pytest.mark.parametrize(
+    ("question", "note"),
+    [
+        ("What is the cholera situation in Malawi?", "Maguta holds no health data of its own."),
+        ("Malnutrition rates in Binga?", "Maguta holds no nutrition data of its own."),
+        (
+            "Has conflict or malaria worsened hunger?",
+            "Maguta holds no health or conflict data of its own.",
+        ),
+        ("Which districts face food insecurity?", None),
+        ("What is the maize price in Mzuzu?", None),
+    ],
+)
+def test_scope_note_names_what_maguta_does_not_hold(question: str, note: str | None) -> None:
+    assert lookup.scope_note(question) == note
+
+
+def test_an_out_of_scope_answer_opens_with_its_scope_written_by_code() -> None:
+    sourced = lookup.Answer(
+        question="Cholera in Malawi?", text="FEWS NET reported X [psg_1].", verified=True, cited=()
+    )
+    assert lookup.with_scope(sourced).text.startswith(
+        "Maguta holds no health data of its own. What follows is from FEWS NET's reports."
+    )
+    refused = lookup.Answer(question="Cholera now?", text=REFUSAL, verified=False, cited=())
+    assert lookup.with_scope(refused).text == (
+        "Maguta holds no health data of its own. Nothing in FEWS NET's reports on it could "
+        "be verified either."
+    )
+    said = lookup.Answer(
+        question="Cholera now?",
+        text="Maguta holds no direct data on cholera. FEWS NET reported X [psg_1].",
+        verified=True,
+        cited=(),
+    )
+    assert lookup.with_scope(said).text == (  # the model's weaker sentence gives way
+        "Maguta holds no health data of its own. What follows is from FEWS NET's reports."
+        "\n\nFEWS NET reported X [psg_1]."
+    )
+    again = lookup.with_scope(said).text
+    assert again.count("Maguta holds no") == 1  # never twice

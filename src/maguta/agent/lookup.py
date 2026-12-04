@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -94,6 +95,44 @@ REFUSAL = (
     "not giving one. Asking for one figure at a time can help: a district's phase or "
     "rainfall, or a market's price or price warning."
 )
+
+
+# Topics Maguta holds no data on. A question naming one gets the scope statement first,
+# written by code: the prompt asks for it, but a model leaves it out often enough (the
+# pilot's cholera answer) that it cannot depend on the model.
+OUT_OF_SCOPE = {
+    "health": re.compile(
+        r"\b(?:cholera|malaria|measles|diarrho?ea|covid|hiv|epidemics?|health)\b", re.I
+    ),
+    "nutrition": re.compile(r"\b(?:malnutrition|nutrition(?:al)?|stunting|wasting|muac)\b", re.I),
+    "conflict": re.compile(r"\b(?:conflicts?|violence|armed)\b", re.I),
+}
+
+
+def scope_note(question: str) -> str | None:
+    """'Maguta holds no health data of its own.' when the question is about such a topic."""
+    kinds = [k for k, pattern in OUT_OF_SCOPE.items() if pattern.search(question)]
+    if not kinds:
+        return None
+    named = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " or " + kinds[-1]
+    return f"Maguta holds no {named} data of its own."
+
+
+def with_scope(answer: Answer) -> Answer:
+    """Open the answer with its scope statement when its question needs one."""
+    note = scope_note(answer.question)
+    if note is None or answer.text.lstrip().startswith(note):
+        return answer
+    if answer.text.lstrip().startswith("Maguta holds no"):
+        # the model's own scope sentence ("no direct data on cholera") gives way to the
+        # statement of what Maguta does not hold at all
+        _, _, rest = answer.text.lstrip().partition(". ")
+        answer.text = rest.lstrip()
+    if answer.text == REFUSAL:
+        answer.text = f"{note} Nothing in FEWS NET's reports on it could be verified either."
+    else:
+        answer.text = f"{note} What follows is from FEWS NET's reports.\n\n{answer.text}"
+    return answer
 
 
 @dataclass(frozen=True)
@@ -272,6 +311,9 @@ class LookupAgent:
 
     def answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
         """Answer ``question``; ``context`` holds verified answers it may build on."""
+        return with_scope(self._answer(question, context))
+
+    def _answer(self, question: str, context: Sequence[Answer] = ()) -> Answer:
         today = self.as_of or date.today()
         prompt = SYSTEM_PROMPT.format(home=self.home.name, today=f"{today:%d %B %Y}")
         messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
