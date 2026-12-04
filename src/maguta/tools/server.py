@@ -182,7 +182,7 @@ def build_server(
 
         Also lists by name the districts FEWS NET gives no classification in the scenario
         (unclassified): for a question about missing classifications, that list is the
-        answer; say it comes from this lookup.
+        answer; say it comes from this lookup. Those names have no figure: cite none.
 
         scenario: CS (current), ML1 (near term projection) or ML2 (medium term projection).
         FEWS NET scenarios: cs is the current situation (the analysis month), ml1 the near
