@@ -102,6 +102,47 @@ NEED = {
         )
     )
 }
+# observed prices, October 2026: the urban average (a year earlier too) and two local markets
+URBAN_PRICE = _row(
+    "res_00000000000000p0",
+    "price.maize_grain_white",
+    0.35,
+    "Zimbabwe",
+    "ZW",
+    market="Urban Average",
+    unit="USD/kg",
+    method="price@1:ZW0000M128",
+)
+URBAN_YEAR_AGO = {
+    **URBAN_PRICE,
+    "output_id": "res_00000000000000p9",
+    "value": 0.4,
+    "period_start": "2025-10-01",
+    "period_end": "2025-10-31",
+}
+PRICES = [
+    URBAN_PRICE,
+    _row(
+        "res_00000000000000p1",
+        "price.maize_grain_white",
+        0.31,
+        "Gweru",
+        "ZW1802",
+        market="Gweru, Kudzanai",
+        unit="USD/kg",
+        method="price@1:ZW0000M001",
+    ),
+    _row(
+        "res_00000000000000p2",
+        "price.maize_grain_white",
+        0.4512,
+        "Mutare",
+        "ZW1421",
+        market="Mutare, Sakubva",
+        unit="USD/kg",
+        method="price@1:ZW0000M073",
+    ),
+]
 ALERTS = [
     _row(
         "res_00000000000000b1",
@@ -112,6 +153,7 @@ ALERTS = [
         market="Urban Average",
         category="Stress",
         months_behind_newest=0,
+        price=URBAN_PRICE,
     ),
     _row(
         "res_00000000000000b2",
@@ -184,6 +226,22 @@ class FakeLookups(Lookups):
         country: str | None = None,
     ) -> list[dict[str, Any]]:
         return FORECASTS
+
+    def latest_prices(
+        self, product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
+        return PRICES
+
+    def market_prices(
+        self,
+        market: str,
+        product: str = "maize_grain",
+        since: str | None = None,
+        until: str | None = None,
+        country: str | None = None,
+    ) -> list[dict[str, Any]]:
+        held = [URBAN_YEAR_AGO] if market == "ZW0000M128" else []
+        return [r for r in held if since is None or r["period_start"] >= since[:10]]
 
     def districts(self, country: str | None = None) -> list[dict[str, Any]]:
         return [
@@ -261,7 +319,7 @@ MALAWI_ALERTS = [  # highest first, as price_alerts returns them
         "Nsanje",
         "MW313",
         market=market,
-        category="Normal",
+        category="Stress" if v >= 0.25 else "Normal",
         months_behind_newest=0,
     )
     for i, (market, v) in enumerate(
@@ -304,6 +362,11 @@ class TwoCountryLookups(FakeLookups):
     ) -> list[dict[str, Any]]:
         return _keep(FORECASTS, pcode or country)  # Malawi's national market has none
 
+    def latest_prices(
+        self, product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
+        return _keep(PRICES, country)  # no Malawi prices: the brief leaves the line out
+
     def districts(self, country: str | None = None) -> list[dict[str, Any]]:
         malawi = [
             {"pcode": "MW301", "name": "Balaka", "province": "Southern"},
@@ -321,7 +384,12 @@ def _brief() -> Any:
 def test_compose_builds_every_section_from_figures() -> None:
     reports = FakeReports()
     brief = compose(FakeLookups(), reports, AS_OF)
-    assert brief.month == "November 2026"
+    assert brief.month == "October 2026"  # the data's month, not the month it was composed
+    assert brief.data == [
+        "FEWS NET classifications for October 2026",
+        "maize prices for October 2026",
+        "CHIRPS rainfall from 1 to 31 October 2026",
+    ]
     assert brief.stat == Fig("res_00000000000000e0", "6,956,355")
     assert [s.key for s in brief.sections] == ["food", "prices", "rain", "outlook"]
     counts = {f["rule"]: f for f in brief.figures.values() if "rule" in f}
@@ -330,9 +398,19 @@ def test_compose_builds_every_section_from_figures() -> None:
     assert phase3["derived_from"] == ["res_0000000000000001", "res_0000000000000002"]
     text = brief.text()
     assert "Binga (Phase 4) [res_0000000000000002]" in text  # Emergency named
-    assert "urban average 0.53 [res_00000000000000b1]" in text
+    # price levels: the national average against a year earlier, the local range counted
+    assert (
+        "urban average 0.35 [res_00000000000000p0] USD/kg, against 0.40 "
+        "[res_00000000000000p9] USD/kg a year earlier." in text
+    )
+    assert "local markets: from 0.31 [res_00000000000000p1] USD/kg in Kudzanai (Gweru)" in text
+    assert "to 0.45 [res_00000000000000p2] USD/kg in Sakubva (Mutare)." in text
+    # the warning names its price only when the levels above have not shown it already
+    assert "urban average, warning 0.53 [res_00000000000000b1]. " in text
     assert "Harare, Mbare" not in text  # a stale reading is a gap, not a figure
-    assert "0.30 [res_00000000000000f1] to 0.41 [res_00000000000000f2]" in text
+    assert "likely between 0.30 [res_00000000000000f1] and 0.41 [res_00000000000000f2]" in text
+    assert "naive" not in text  # the model stays in the lineage
+    assert "eight times out of ten" in text
     outlook = brief.sections[-1]
     assert [q["section"] for q in outlook.quotes] == ["Key Messages"]  # key messages first
     assert reports.months[:2] == [date(2026, 11, 1), date(2026, 10, 1)]  # newest month first
@@ -359,8 +437,13 @@ def test_malawi_brief() -> None:
     text = brief.text()
     assert "From 1 to 20 November 2026, 1 [" in text  # Malawi's season starts in November
     # five named, highest first; a market's comma does not split the list
-    assert "Nsanje Boma (Nsanje) 0.61 [res_00000000000000g0], Phalombe" in text
-    assert "Jenda -0.01 [res_00000000000000g4], and 2 other markets lower" in text
+    # only markets in stress or worse are named; the rest are counted as normal
+    assert "In stress or worse in October 2026: Nsanje Boma (Nsanje), warning 0.61 [" in text
+    assert "The other 6 [" in text
+    assert "markets with a current reading are normal." in text
+    assert "Jenda" not in text  # a negative warning is a warning of nothing
+    assert "lower" not in text
+    assert "Retail white maize grain" not in text  # no Malawi prices in this graph
     assert "Forecast" not in text
     assert any("no ALPS reading or forecast" in g for g in brief.gaps)
     assert not any("September 2023" in g for g in brief.gaps)  # Zimbabwe's note
@@ -430,7 +513,16 @@ def test_html_carries_every_figures_lineage_in_spans_and_one_brass_glint() -> No
     assert css.count("background:var(--brass)") == 1  # the stat bar, nothing else
     assert "border-radius:var(--leaf-corner)" in css
     assert 'class="logo logo--light"' in page
-    assert "derived from 2 figures" in page  # the lineage table explains a count
+    assert "from 2 figures" in page  # the lineage table explains a count
+    # plain words first, the key beneath; sources listed once, as letters
+    assert "Highest livelihood zone phase in the district, current situation" in page
+    assert '<span class="key">fews_net.max_zone_phase.cs</span>' in page
+    assert "FEWS NET acute food insecurity classification, Zimbabwe" in page
+    table = page[page.index('id="figures"') :]
+    assert table.count("FEWS NET acute food insecurity classification, Zimbabwe") == 1
+    assert "Data: FEWS NET classifications for October 2026" in page
+    assert "6,956,355 u" in table  # stored values written as a reader writes them
+    assert "FEWS NET's the" not in page
     assert "Crisis outcomes are expected." in page
 
 

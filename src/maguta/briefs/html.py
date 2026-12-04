@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from maguta.briefs.compose import Brief, Fig, Segment
+from maguta.briefs.labels import indicator_label, source_label
 
 BRAND = Path(__file__).resolve().parents[3] / "assets" / "brand"
 FONTS = (
@@ -120,6 +121,13 @@ th, td{ text-align:left; padding:6px 8px 6px 0; border-bottom:1px solid var(--ru
   vertical-align:top; color:var(--ink-body); }
 th{ font-weight:600; color:var(--ink); }
 td.mono, .mono{ font-family:var(--font-mono); font-size:0.75rem; }
+td .key{ display:block; font-family:var(--font-mono); font-size:0.6875rem;
+  color:var(--ink-muted); overflow-wrap:anywhere; }
+.sources{ list-style:none; padding:0; margin:var(--space-3) 0 0; font-size:0.8125rem;
+  color:var(--ink-body); }
+.sources li{ padding:2px 0; }
+.sources span{ font-weight:600; color:var(--ink); margin-right:6px; }
+.meta.data{ margin-top:var(--space-1); }
 footer{ margin-top:var(--space-7); padding-top:var(--space-3); border-top:1px solid var(--rule);
   display:flex; justify-content:space-between; gap:var(--space-3); color:var(--ink-muted);
   font-size:0.875rem; }
@@ -184,6 +192,7 @@ def lineage(figure: dict[str, Any]) -> str:
         )
     else:
         rows.append(_row("Value", f"{_e(figure.get('value'))} {_e(figure.get('unit', ''))}"))
+        rows.append(_row("What", _e(indicator_label(str(figure.get("indicator", ""))))))
         rows.append(_row("Indicator", f'<span class="chip">{_e(figure.get("indicator"))}</span>'))
         period = f"{figure.get('period_start')} to {figure.get('period_end')}"
         rows.append(_row("Period", _e(period)))
@@ -192,8 +201,9 @@ def lineage(figure: dict[str, Any]) -> str:
             where = f"{figure['market']}, {where}" if where else figure["market"]
         rows.append(_row("Place", _e(f"{where} ({figure.get('pcode', '')})")))
         rows.append(_row("Method", f'<span class="chip">{_e(figure.get("method"))}</span>'))
-        sources = ", ".join(
-            f"{s.get('source_id')} ({s.get('retrieved_at')})" for s in figure.get("sources") or ()
+        sources = "; ".join(
+            f"{source_label(str(s.get('source_id')))}, retrieved {s.get('retrieved_at')}"
+            for s in figure.get("sources") or ()
         )
         if sources:
             rows.append(_row("Sources", _e(sources)))
@@ -277,7 +287,8 @@ class _Renderer:
 {logo}
 <p class="label">Food security brief</p>
 <h1>{_e(b.country)}, <em>{_e(b.month)}</em></h1>
-<p class="meta">As of {b.as_of.day} {b.as_of:%B %Y}. Every number links to the data it came from:
+<p class="meta">Data: {_e(", ".join(b.data))}. Composed on {b.as_of.day} {b.as_of:%B %Y}.</p>
+<p class="meta data">Every number links to the data it came from:
 hover or focus it. Composed by Maguta {_e(version("maguta"))} from public data; no figure is
 written by a language model.</p>
 </header>
@@ -296,31 +307,57 @@ written by a language model.</p>
 """
 
     def figure_table(self) -> str:
+        """Every figure the brief shows, in plain words with its key beneath, and its
+        sources as letters into one list below the table (not repeated on every row)."""
+        letters: dict[str, str] = {}
+
+        def letter(source: str) -> str:
+            return letters.setdefault(source, _letter(len(letters)))
+
         rows = []
         for fid, n in sorted(self.refs.items(), key=lambda kv: kv[1]):
             f = self.brief.figures[fid]
             if "passage_id" in f:
-                what, value, source = (
-                    f"Passage, {f.get('section', '')}",
-                    "quoted",
-                    "FEWS NET report",
-                )
-                when = str(f.get("month", ""))[:7]
+                what = f"Report passage, {_e(f.get('section', ''))}"
+                value, when = "quoted", str(f.get("month", ""))[:7]
+                source = letter(f"FEWS NET, {f.get('report', 'report')}")
             elif "rule" in f:
-                what, value = f["rule"], f"{f['value']} {f['unit']}"
-                source, when = f"derived from {len(f['derived_from'])} figures", ""
+                what, value = _e(f["rule"]), f"{_number(f['value'])} {f['unit']}"
+                when, source = "", f"from {len(f['derived_from'])} figures"
             else:
-                what, value = f.get("indicator", ""), f"{f.get('value')} {f.get('unit', '')}"
-                source = ", ".join(str(s.get("source_id")) for s in f.get("sources") or ())
+                key = str(f.get("indicator", ""))
+                what = f'{_e(indicator_label(key))}<span class="key">{_e(key)}</span>'
+                value = f"{_number(f.get('value'))} {f.get('unit', '')}"
                 when = f"{f.get('period_start')} to {f.get('period_end')}"
+                ids = sorted(dict.fromkeys(str(s.get("source_id")) for s in f.get("sources") or ()))
+                source = " ".join(sorted(letter(source_label(i)) for i in ids))
             rows.append(
-                f'<tr><td>{n}</td><td class="mono">{_e(fid)}</td><td>{_e(what)}</td>'
+                f'<tr><td>{n}</td><td>{what}<span class="key">{_e(fid)}</span></td>'
                 f"<td>{_e(value)}</td><td>{_e(when)}</td><td>{_e(source)}</td></tr>"
             )
+        listed = "".join(f"<li><span>{_e(x)}</span> {_e(name)}</li>" for name, x in letters.items())
         return (
-            "<table><thead><tr><th>Ref</th><th>Id</th><th>What</th><th>Value</th><th>Period</th>"
+            "<table><thead><tr><th>Ref</th><th>What</th><th>Value</th><th>Period</th>"
             f"<th>Source</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
+            f'<ul class="sources">{listed}</ul>'
         )
+
+
+def _number(value: Any) -> str:
+    """A stored value as a reader writes it: 7311512.0 as 7,311,512; 0.5344 as it is."""
+    if isinstance(value, int | float) and not isinstance(value, bool) and float(value).is_integer():
+        return f"{int(value):,}"
+    return str(value)
+
+
+def _letter(i: int) -> str:
+    """0 as A, 25 as Z, 26 as AA: a short key into the list of sources."""
+    out = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        out = chr(65 + r) + out
+    return out
 
 
 def logo_svg() -> str:

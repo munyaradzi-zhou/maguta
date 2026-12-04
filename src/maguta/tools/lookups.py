@@ -212,6 +212,30 @@ class Lookups:
             if price is not None:
                 r["price"] = price
 
+    def latest_prices(
+        self, product: str = "maize_grain", country: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Every market's observed price in the newest month any market of the product
+        reports (in one country), cheapest first: what maize cost, for the brief."""
+        words = [w for w in re.split(r"[^a-z0-9]+", product.lower()) if w]
+        match = """
+            MATCH (r:Result)-[:AT_MARKET]->(mk:Market) WHERE r.indicator STARTS WITH 'price.'
+              AND all(w IN $words WHERE r.indicator CONTAINS w)
+              AND ($country IS NULL OR mk.fnid STARTS WITH $country)
+        """
+        newest = self._read(
+            match + " RETURN max(r.period_start) AS month", words=words, country=country
+        )
+        month = newest[0]["month"] if newest else None
+        if month is None:
+            return []
+        return self._read(
+            match + " AND r.period_start = $month" + _FIGURE + " ORDER BY value, market",
+            words=words,
+            country=country,
+            month=month,
+        )
+
     def market_prices(
         self,
         market: str,
