@@ -98,7 +98,7 @@ Maguta covers Zimbabwe and Malawi. Everything specific to a country (its P-code 
 
 ## Observed prices
 
-ALPS readings and forecasts say how unusual a price is or where it may go; neither says what maize costs. The `prices` analysis ([`maguta.analytics.prices`](src/maguta/analytics/prices.py)) stores the observed level: the mean collected retail price of a market in a month, in USD/kg, for the last 24 months up to the newest month any market reports, located like an ALPS reading. White maize grain and maize meal; about 1,500 Results over both countries.
+ALPS readings and forecasts say how unusual a price is or where it may go; neither says what maize costs. The `prices` analysis ([`maguta.analytics.prices`](src/maguta/analytics/prices.py)) stores the observed level: the mean collected retail price of a market in a month, in USD/kg, for the last 24 months up to the newest month any market reports, located like an ALPS reading. White maize grain and maize meal; 880 Results over both countries (of 2,057 in the graph).
 
 - **Tool:** `market_prices(market, product, since, until)` takes a market id, a market name, or a place (a country gives its national averages, a district its markets). For each market it returns the months oldest first and points at the first, last, lowest and highest month, each a stored figure with its own id: picking, not computing.
 - **Beside each warning:** every `price_alerts` row carries the observed price of its market and month as its own figure, so an answer can say what the price was as well as how far it sits above trend.
