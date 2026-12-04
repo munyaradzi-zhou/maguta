@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from maguta import observe
 from maguta.agent.ask import Asked, Asker
+from maguta.agent.lookup import Answer
 from maguta.api.page import page
 from maguta.briefs.html import lineage
 from maguta.provenance.answer import answer_bundle
@@ -135,6 +136,20 @@ def answer_html(text: str, figures: dict[str, dict[str, Any]]) -> str:
     return "".join(out)
 
 
+def looked_up(answer: Answer) -> list[str]:
+    """Each tool call in words, e.g. 'market_prices (market Mzuzu, since 2025-12)': where
+    an answer came from, which matters most when it cites no figure (a list of places)."""
+    out = []
+    for use in answer.tool_uses:
+        args = ", ".join(
+            f"{k} {v}" for k, v in use.arguments.items() if v not in (None, "") and k != "cypher"
+        )
+        if "cypher" in use.arguments:
+            args = ", ".join(x for x in ("a read only graph query", args) if x)
+        out.append(f"{use.name} ({args})" if args else use.name)
+    return list(dict.fromkeys(out))
+
+
 def response(asked: Asked) -> dict[str, Any]:
     a = asked.answer
     bundle = answer_bundle(a, asked.steps)
@@ -148,6 +163,7 @@ def response(asked: Asked) -> dict[str, Any]:
         "problems": a.problems,
         "removed": a.removed,
         "caveats": a.caveats,
+        "looked_up": looked_up(a),
         "steps": asked.steps,
         "plan_note": asked.plan_note,
         "model": a.model,

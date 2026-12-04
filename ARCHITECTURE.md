@@ -64,6 +64,8 @@ An answer is split into sentences, and each sentence into clauses that end at a 
 | Paraphrases of a report are entailed by the cited passage | claims the passage does not make (judged by the chat model in one call) |
 | Citations are figure or passage ids | snapshot or run ids used as citations |
 
+Before the check, every decimal in a draft is shown to two places (0.6117 becomes 0.61; quotations and ids are left alone), so the number the reader sees is the number the ledger checks against its figure. An answer with no figure to cite, such as a list of districts without a classification, is labelled as such on the question page, which lists every lookup the answer made.
+
 A sentence without its own citation borrows the next report passage cited in its paragraph; computed figures lend no citation, their id must follow the figure. A failing answer goes back to the model once. If the rewrite still fails, the outcome policy keeps whichever draft holds more verified sentences and removes the failing ones (repair, saying how many were removed), or refuses when nothing verifiable is left. A removed sentence takes with it any sentence that borrowed its citation.
 
 The freshness gate gives each source a maximum age (prices and ALPS 3 months, rainfall 1 month, FEWS NET classifications and population 6 months, report passages 6 months, anything else 12). An older figure is not refused: the answer gains a caveat naming its period, unless its paragraph already states it. The outcome, every claim and every caveat go into the answer bundle as a `verify` activity in W3C PROV.
@@ -92,7 +94,15 @@ Maguta covers Zimbabwe and Malawi. Everything specific to a country (its P-code 
 **Forecasts in answers.** The `forecast` analysis runs the same backtest, picks a model per product, horizon and kind of series (on local markets naive wins at every horizon), and forecasts from the newest observed month.
 - **Results:** each forecast is stored as five Results, the point and the bounds of its 80% and 95% intervals, each with its own `output_id`. They go into the graph with the other runs, attached to their market, and their bundles replay like any other figure.
 - **Tool:** `forecast_price(product, pcode)` returns them for a place, a province or a FEWS NET market id.
-- **Answers:** they must call them forecasts, name the target month and cite every bound, so the claim ledger checks each number.
+- **Answers:** they must call them forecasts, name the target month and cite every bound, so the claim ledger checks each number. They say what an 80% interval means instead of naming the model.
+
+## Observed prices
+
+ALPS readings and forecasts say how unusual a price is or where it may go; neither says what maize costs. The `prices` analysis ([`maguta.analytics.prices`](src/maguta/analytics/prices.py)) stores the observed level: the mean collected retail price of a market in a month, in USD/kg, for the last 24 months up to the newest month any market reports, located like an ALPS reading. White maize grain and maize meal; about 1,500 Results over both countries.
+
+- **Tool:** `market_prices(market, product, since, until)` takes a market id, a market name, or a place (a country gives its national averages, a district its markets). For each market it returns the months oldest first and points at the first, last, lowest and highest month, each a stored figure with its own id: picking, not computing.
+- **Beside each warning:** every `price_alerts` row carries the observed price of its market and month as its own figure, so an answer can say what the price was as well as how far it sits above trend.
+- **False premises about prices.** Asked why prices in Mzuzu halved in 2026, the first pilot answer was a refusal. With the series held, the answer corrects the premise with the January and October prices, each cited.
 
 ## Briefs
 
@@ -118,7 +128,7 @@ Examples: [Zimbabwe](examples/briefs/zimbabwe-2026-11/) and [Malawi](examples/br
 
 ## Web service
 
-**Live demo:** [ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io](https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io). It scales to zero when idle, so the first visit after a quiet spell takes about half a minute to start.
+**Live demo:** [ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io](https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io). It scales to zero when idle, so the first visit after a quiet spell waits about a minute for the three containers. The question page wakes the app on arrival (it polls `/readyz` and says it is starting), and a question whose connection drops while the app wakes is sent once more. For review sessions, `infra/review_window.sh open` keeps one replica running and `close` lets it scale to zero again; the Bicep parameter `minReplicas` sets the same at deploy time.
 
 `maguta serve` (with `uv sync --extra serve`) runs the public face of Maguta:
 
@@ -137,7 +147,7 @@ With `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` (or `L
 
 ## MCP tools
 
-`maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `forecast_price`, `districts_at_phase`, `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
+`maguta mcp` exposes read only tools to any MCP client: `find_place`, `get_figures`, `price_alerts`, `market_prices`, `forecast_price`, `districts_at_phase` (which also names the districts left unclassified), `graph_query`, and `search_reports` when an embedding deployment is configured (Cypher, checked against the graph schema and run in a read transaction). Every figure a tool returns carries its `output_id`, the bundle of the run that produced it, and the source snapshots it was derived from, so `maguta replay` can reproduce it. To use the tools from Claude Desktop or another client:
 
 ```json
 {

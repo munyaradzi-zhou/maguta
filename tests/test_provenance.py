@@ -57,7 +57,7 @@ def test_registry_runs_and_refuses_unknown(built: tuple[SnapshotStore, Path]) ->
     results = run_analysis("districts", PARAMS, db)
     assert {r.location for r in results} >= {"ZW"}
     with pytest.raises(
-        UnknownAnalysisError, match="known: alps, districts, forecast, need, rainfall"
+        UnknownAnalysisError, match="known: alps, districts, forecast, need, prices, rainfall"
     ):
         run_analysis("nowcast", {}, db)
     need = run_analysis("need", {}, db)  # FEWS NET's national ranges, both bounds

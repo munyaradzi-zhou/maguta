@@ -61,7 +61,9 @@ def test_runs_say_their_country_and_zimbabwe_runs_are_unchanged() -> None:
     malawi = country_runs(MALAWI)
     assert all(params["country"] == "MWI" for _, params in malawi)
     assert all(params.get("product") != "Maize Meal" for _, params in malawi)
-    assert len(malawi) == len(DEFAULT_RUNS) - 1
+    meal = [r for r in DEFAULT_RUNS if r[1].get("product") == "Maize Meal"]
+    assert len(meal) == 2
+    assert len(malawi) == len(DEFAULT_RUNS) - len(meal)
     assert run_country({}) == ZIMBABWE
     assert run_country({"country": "MWI"}) == MALAWI
 
@@ -177,6 +179,9 @@ def test_list_tools_default_to_the_home_country(given: str | None, kept: str) ->
             self, min_phase: int, scenario: str, country: str | None
         ) -> list[Any]:
             calls.append((scenario, min_phase, country))
+            return []
+
+        def unclassified(self, scenario: str, country: str | None) -> list[str]:
             return []
 
     server = build_server(Spy(), home=ZIMBABWE)  # type: ignore[arg-type]

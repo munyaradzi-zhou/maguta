@@ -225,6 +225,11 @@ def test_lookups_return_figures_with_sources(loaded: Lookups, payload: GraphPayl
     assert phases
     assert all(row["value"] >= 1 for row in phases)
     assert loaded.districts_at_phase(6, "CS") == []
+    classified = {r["place"] for r in loaded.districts_at_phase(0, "CS")}
+    names = {d["name"] for d in payload.nodes["District"]}
+    gaps = loaded.unclassified("CS")
+    assert set(gaps) == names - classified  # every district is one or the other
+    assert set(loaded.unclassified("NONE")) == names  # no scenario classifies anything
 
 
 @needs_neo4j
@@ -292,6 +297,64 @@ def test_price_alerts_say_how_stale_each_reading_is(
 
 
 @needs_neo4j
+def test_observed_prices_by_market_and_beside_each_warning(
+    driver: neo4j.Driver, payload: GraphPayload
+) -> None:
+    def month(m: int, y: int = 2026) -> Period:
+        start = date(y, m, 1)
+        return Period(start=start, end=(pd.Timestamp(start) + pd.offsets.MonthEnd(0)).date())
+
+    warning = _result(method=f"{alps.METHOD}:ZW0000M128", value=0.53)
+    levels = [
+        _result(
+            indicator="price.maize_grain_white",
+            method="price@1:ZW0000M128",
+            unit="USD/kg",
+            value=v,
+            period=p,
+        )
+        for v, p in ((0.40, month(12, 2025)), (0.31, month(6)), (0.36, month(10)))
+    ]
+    payload.nodes["Market"].append({"fnid": "ZW0000M128", "name": "Urban Average"})
+    payload.nodes["Snapshot"].append({"snapshot_id": "snp_1", "source_id": "s", "url": "u"})
+    for r in [warning, *levels]:
+        payload.nodes["Result"].append(
+            {
+                "output_id": r.output_id,
+                "indicator": r.indicator,
+                "value": r.value,
+                "unit": r.unit,
+                "method": r.method,
+                "period_start": r.period.start.isoformat(),
+                "period_end": r.period.end.isoformat(),
+            }
+        )
+        payload.rels["ABOUT"].append({"from": r.output_id, "to": "ZW"})
+        payload.rels["AT_MARKET"].append({"from": r.output_id, "to": market_fnid(r)})
+    load_graph(driver, payload)
+    lookups = Lookups(driver)
+
+    series = lookups.market_prices("urban", "maize grain")  # a name part finds the market
+    assert [(f["period_start"], f["value"]) for f in series] == [
+        ("2025-12-01", 0.40),
+        ("2026-06-01", 0.31),
+        ("2026-10-01", 0.36),
+    ]
+    assert lookups.market_prices("ZW0000M128", since="2026-01", until="2026-06") == [series[1]]
+    assert lookups.market_prices("urban", country="MW") == []
+    assert lookups.market_prices("Zimbabwe") == lookups.market_prices("ZW") == series
+    assert lookups.market_prices("urban", "maize meal") == []
+
+    alert = next(a for a in lookups.price_alerts() if a["market"] == "Urban Average")
+    assert alert["price"]["output_id"] == levels[2].output_id  # the same market and month
+    assert alert["price"]["value"] == 0.36
+
+    held = {f["indicator"] for f in lookups.figures("ZW")}
+    assert "price.maize_grain_white" not in held  # the monthly series only when asked
+    assert len(lookups.figures("ZW", "price.")) == len(levels)
+
+
+@needs_neo4j
 def test_read_transaction_refuses_writes_even_past_the_check(
     loaded: Lookups, driver: neo4j.Driver, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -317,6 +380,7 @@ def test_mcp_server_lists_and_calls_tools(loaded: Lookups) -> None:
         "find_place",
         "get_figures",
         "price_alerts",
+        "market_prices",
         "forecast_price",
         "districts_at_phase",
         "graph_query",
