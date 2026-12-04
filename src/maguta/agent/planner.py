@@ -33,6 +33,7 @@ from maguta.agent.lookup import (
     ChatModel,
     LookupAgent,
     accept,
+    with_scope,
 )
 from maguta.verify.ledger import Ledger
 from maguta.verify.policy import best, decide
@@ -146,7 +147,7 @@ class Planner:
             question=question,
             steps=state["steps"],
             answers=state["answers"],
-            final=state["final"],
+            final=with_scope(state["final"]),
             plan_note=state.get("plan_note", ""),
         )
 
