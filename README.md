@@ -11,7 +11,7 @@ Language models can draft food security analysis in seconds, and they invent num
 
 *Maguta* is Shona for plenty: having enough food to be satisfied.
 
-**[Live demo](https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io)** · Example briefs: [Zimbabwe](examples/briefs/zimbabwe-2026-11/) · [Malawi](examples/briefs/malawi-2026-12/)
+**[Live demo](https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io)** · Example briefs: [Zimbabwe](examples/briefs/zimbabwe-2026-11/) · [Malawi](examples/briefs/malawi-2026-12/) · [Results framework](Documents/maguta-results-framework.pdf) (3 pages)
 
 ## How it works
 
