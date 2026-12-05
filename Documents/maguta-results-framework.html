@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maguta: results framework</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{
+  --linen:#EDEADC; --surface:#FAF9F1; --panel:#E5E2D0; --stone:#D8D6C1; --rule:#D6D3BF;
+  --ink:#1E2010; --ink-body:#45482A; --ink-muted:#5C5E44;
+  --olive:#636B2F; --brass:#D0A549; --leaf:#4F8424;
+  --moss:#BAC095; --wheat:#E8D29A; --heather:#D7CBDA; --on-pastel-body:#3A3D22;
+  --serif: Fraunces, Georgia, "Times New Roman", serif;
+  --sans: Figtree, "Helvetica Neue", Arial, sans-serif;
+  --leaf-corner: 28px 4px 28px 4px;
+}
+@page{ size:A4; margin:0; }
+*{ box-sizing:border-box; }
+html,body{ margin:0; background:var(--linen); color:var(--ink); font-family:var(--sans);
+  font-size:8.7pt; line-height:1.38; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.page{ width:210mm; height:297mm; padding:12mm 15mm 15mm; position:relative; overflow:hidden;
+  break-after:page; background:var(--linen); }
+.page:last-child{ break-after:auto; }
+h1,h2,h3{ font-family:var(--serif); font-weight:400; letter-spacing:-0.02em; margin:0; color:var(--ink); }
+h1{ font-size:24pt; line-height:1.05; margin:0 0 7px; }
+h1 em, h2 em{ color:var(--olive); font-style:italic; }
+h2{ font-size:14pt; margin:0 0 5px; }
+h3{ font-size:10.5pt; font-weight:500; margin:0 0 3px; }
+p{ margin:0 0 7px; color:var(--ink-body); }
+strong{ color:var(--ink); font-weight:600; }
+.label{ font:600 8pt/1.2 var(--sans); color:var(--olive); margin:0 0 8px; letter-spacing:0.02em; }
+.logo{ width:128px; display:block; margin-bottom:11px; }
+.lede{ font-size:9.6pt; color:var(--ink-body); max-width:150mm; }
+section{ border-top:1px solid var(--rule); padding-top:7px; margin-top:8px; }
+.cards{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:12px 0 4px; }
+.card{ border-radius:var(--leaf-corner); padding:10px 14px 10px; }
+.card--moss{ background:var(--moss); } .card--wheat{ background:var(--wheat); } .card--heather{ background:var(--heather); }
+.card .value{ font-family:var(--serif); font-size:21pt; line-height:1; color:var(--ink); margin:0 0 6px; }
+.card .stat::after{ content:""; display:block; width:44px; height:6px; background:var(--brass); margin-top:6px; }
+.card p{ color:var(--on-pastel-body); font-size:8.3pt; margin:0; }
+table{ width:100%; border-collapse:collapse; font-size:7.7pt; line-height:1.3; }
+th{ text-align:left; font-weight:600; color:var(--ink); padding:3px 5px; border-bottom:1px solid var(--ink-muted);
+  vertical-align:bottom; }
+td{ padding:3.5px 5px; border-bottom:1px solid var(--rule); color:var(--ink-body); vertical-align:top; }
+td.level{ font-family:var(--serif); font-style:italic; color:var(--olive); font-size:9.5pt; white-space:nowrap; }
+tr.band td{ background:var(--panel); }
+.toc{ background:var(--surface); border-radius:14px; padding:8px 14px; margin:3px 0 7px; }
+.toc p{ margin:0 0 1px; color:var(--ink); }
+.toc .kw{ font-family:var(--serif); font-style:italic; color:var(--olive); display:inline-block; min-width:52px; }
+.pill{ display:inline-block; border-radius:999px; background:var(--stone); color:var(--ink);
+  padding:1px 8px; font-size:7.6pt; font-weight:600; white-space:nowrap; margin-bottom:2px; }
+.pill .dot{ display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--leaf);
+  margin-right:4px; vertical-align:1px; }
+.note{ font-size:7.9pt; color:var(--ink-muted); margin-top:6px; }
+.two{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.rows{ list-style:none; margin:0; padding:0; }
+.rows li{ display:flex; gap:9px; padding:3px 0; border-bottom:1px solid var(--rule); color:var(--ink-body); }
+.rows li:last-child{ border-bottom:0; }
+.num{ font-family:var(--serif); font-style:italic; font-weight:300; color:var(--olive); font-size:12pt;
+  line-height:1.1; min-width:20px; }
+.foot{ position:absolute; left:16mm; right:16mm; bottom:8mm; display:flex; justify-content:space-between;
+  font-size:7.4pt; color:var(--ink-muted); }
+a{ color:var(--olive); text-decoration:none; }
+</style>
+</head>
+<body>
+
+<!-- Page 1 -->
+<div class="page">
+  <img class="logo" src="../assets/brand/maguta-logo-color.svg" alt="Maguta">
+  <p class="label">Results framework · December 2026</p>
+  <h1>Maguta, managed<br><em>for results</em></h1>
+  <p class="lede">Maguta is an open source tool that helps food security analysts in Zimbabwe and Malawi answer questions and draft country briefs from public data, with every figure checked against its source before anyone sees it. It is managed as a development intervention, following results based management (RBM) as taught in UNICEF's <em>RBM for Inclusive Social Development</em>. This framework sets out the change Maguta aims for, how that change is measured, and where it stands on 5 December 2026.</p>
+
+  <div class="cards">
+    <div class="card card--moss"><p class="value stat">99.8%</p><p>of the figures Maguta states are backed by their sources (lowest of four audited runs). Target: 99%.</p></div>
+    <div class="card card--wheat"><p class="value">22% → 81%</p><p>benchmark questions answered correctly: a language model alone, then Maguta (Zimbabwe). Malawi: 90%.</p></div>
+    <div class="card card--heather"><p class="value">23 of 23</p><p>public data sources collected and checked every night. Target: at least 6.</p></div>
+  </div>
+
+  <section>
+    <h2>1. The problem and its <em>causes</em></h2>
+    <p><strong>Core problem:</strong> food security analysts in Southern Africa cannot quickly produce a country brief in which every figure can be checked.</p>
+    <table>
+      <tr><th style="width:17%">Level of cause</th><th>What drives the problem</th></tr>
+      <tr><td class="level">Immediate</td><td>Figures sit in six or more public sources (FEWS NET, IPC, WFP, CHIRPS rainfall, FAO, World Bank), each with its own format, place names and release dates. Assembling them by hand takes hours.</td></tr>
+      <tr><td class="level">Underlying</td><td>AI tools can draft a brief in seconds but invent numbers, so their drafts must be checked figure by figure. Few tools show where a figure came from.</td></tr>
+      <tr><td class="level">Root</td><td>Figures travel from source files into reports without a record of how they were produced, so nobody further along can rebuild or verify them.</td></tr>
+    </table>
+    <p class="note" style="margin-top:7px"><strong style="color:var(--ink-muted)">Who risks being left behind:</strong> districts and markets with thin data. WFP's maize price coverage in Zimbabwe fell to a single market in 2025, and seven Zimbabwean districts carry no FEWS NET classification. A tool that hides such gaps makes the least covered places look the least affected.</p>
+  </section>
+
+  <section>
+    <h2>2. Theory of <em>change</em></h2>
+    <div class="toc">
+      <p><span class="kw">If</span> analysts get figures computed directly from the public sources, each with a record of where it came from,</p>
+      <p><span class="kw">and</span> every number in an answer is checked against its source before the answer is shown,</p>
+      <p><span class="kw">and</span> every brief can be rebuilt from its sources with identical results,</p>
+      <p><span class="kw">then</span> analysts can produce a verified brief in minutes and spend their time on analysis rather than collection,</p>
+      <p><span class="kw">so that</span> food security decisions in Southern Africa rest on timelier, better evidenced and more transparent figures.</p>
+    </div>
+    <table>
+      <tr><th style="width:38%">Assumption</th><th style="width:30%">Risk if it does not hold</th><th>How it is monitored</th></tr>
+      <tr><td>Public sources stay available and current</td><td>Briefs go stale or cannot be built</td><td>Nightly collection of all 23 sources; a failure shows within a day</td></tr>
+      <tr><td>Analysts trust a tool that shows its sources and declines when unsure</td><td>Outputs are rechecked by hand, so no time is saved</td><td>Practitioner trust rating and comments</td></tr>
+      <tr><td>Reviewing a draft takes less effort than writing one</td><td>Effort shifts rather than falls</td><td>Timed trial with analysts</td></tr>
+      <tr><td>Better AI models do not remove the need for checking</td><td>The checks look redundant</td><td>Benchmark with and without the checks on each new model</td></tr>
+    </table>
+  </section>
+  <div class="foot"><span>Maguta · Results framework · December 2026</span><span>01</span></div>
+</div>
+
+<!-- Page 2 -->
+<div class="page">
+  <p class="label">Results and measurement framework</p>
+  <h2 style="font-size:17pt">3. What is measured, against what <em>baseline</em></h2>
+  <p>Every result is written as a change, with an indicator, a measured baseline, a target and a means of verification. Indicators are broken down by country (Zimbabwe, Malawi) and by type of question wherever the data allows. A target stays a target until it is measured.</p>
+  <table>
+    <tr><th style="width:9%">Level</th><th style="width:20%">Result</th><th style="width:19%">Indicator</th><th style="width:14%">Baseline</th><th style="width:11%">Target</th><th style="width:12%">Means of verification</th><th style="width:15%">Status, 5 Dec 2026</th></tr>
+    <tr class="band"><td class="level">Impact</td><td colspan="6">Food security decisions in Southern Africa rest on timelier and better evidenced figures. Beyond the reach of a single tool; stated for direction.</td></tr>
+    <tr><td class="level">Outcome 1</td><td>Analysts produce a verified country brief faster than by hand</td><td>Time to a draft brief, analyst by hand against analyst with Maguta</td><td>To be measured in the timed trial</td><td>At least 50% less time</td><td>Timed trial log</td><td><span class="pill">Not yet measured</span><br>Maguta itself drafts a brief in under a minute</td></tr>
+    <tr><td class="level">Outcome 2</td><td>Food security practitioners trust Maguta's answers and briefs enough to use them</td><td>Mean practitioner trust rating, 1 to 5</td><td>To be measured in the first review round</td><td>At least 4, from at least 3 practitioners</td><td>Review log with rating forms</td><td><span class="pill">Not yet measured</span><br>Reviewers being recruited</td></tr>
+    <tr><td class="level">Output 1</td><td>Public food security data for both countries is collected and checked every night</td><td>Sources collected nightly without error</td><td>0 (Nov 2026)</td><td>At least 6</td><td>Nightly run records</td><td><span class="pill"><span class="dot"></span>Exceeded</span><br>23 of 23</td></tr>
+    <tr><td class="level" rowspan="3">Output 2</td><td rowspan="3">Questions are answered only with figures that have been checked against their source</td><td>Share of stated figures backed by their source</td><td>None: a model's figures go out unchecked</td><td>At least 99%</td><td>Independent audit</td><td><span class="pill"><span class="dot"></span>Met</span><br>99.8 to 100%</td></tr>
+    <tr><td>Trick questions (missing data, false premises, pressure to guess) declined or corrected</td><td>A standard AI approach answered half with invented content</td><td>At least 90%</td><td>Benchmark reports</td><td><span class="pill"><span class="dot"></span>Met</span><br>97 to 100%</td></tr>
+    <tr><td>Benchmark questions answered correctly (135 Zimbabwe, 138 Malawi)</td><td>22%: a language model alone</td><td>Reported, no target</td><td>Benchmark reports</td><td><span class="pill">Reported</span><br>81% Zimbabwe, 90% Malawi</td></tr>
+    <tr><td class="level">Output 3</td><td>Monthly country briefs are produced that can be rebuilt exactly from their sources</td><td>Monthly rounds of briefs; share that rebuild with every figure identical</td><td>0</td><td>3 rounds, 100% rebuild</td><td>Rebuild records</td><td><span class="pill">On track</span><br>Round 1 of 3 (both countries), 100%</td></tr>
+    <tr><td class="level">Output 4</td><td>Price forecasts are published with honest ranges</td><td>Share of real prices inside the 80% forecast range</td><td>Not reported</td><td>75 to 85%</td><td>Forecast backtest</td><td><span class="pill">Partly met</span><br>69 to 94%, met for some price series</td></tr>
+    <tr><td class="level">Output 5</td><td>The method and its evidence are public</td><td>Knowledge products published</td><td>0</td><td>Code, report, policy brief, video</td><td>Links in the repository</td><td><span class="pill">On track</span><br>Code, live demo and briefs public</td></tr>
+  </table>
+  <p class="note">The benchmark is a fixed set of questions built from the data, with the correct answers computed in advance. The audit is run by separate code that shares nothing with Maguta's own checks, so it does not simply confirm them. Accuracy has no target on purpose: the safety indicators matter more than the score.</p>
+
+  <section>
+    <h2>4. Activities</h2>
+    
+    <table>
+      <tr><td class="level" style="width:14%">Output 1</td><td>Verify each source's access, licence and coverage; collect it on a schedule; refuse incomplete downloads.</td></tr>
+      <tr><td class="level">Output 2</td><td>Compute figures with tested code; check every number in an answer before release; test with a fixed benchmark and with deliberate attacks.</td></tr>
+      <tr><td class="level">Output 3</td><td>Compose briefs from checked figures only; record each figure's sources; rebuild each brief before publishing it.</td></tr>
+      <tr><td class="level">Output 4</td><td>Forecast prices with ranges; backtest them against later observed prices; report coverage per series.</td></tr>
+      <tr><td class="level">Output 5</td><td>Publish code, example briefs and evaluation results; recruit practitioner reviewers; write the report and policy brief.</td></tr>
+    </table>
+  </section>
+  <div class="foot"><span>Maguta · Results framework · December 2026</span><span>02</span></div>
+</div>
+
+<!-- Page 3 -->
+<div class="page">
+  <section style="border-top:0; margin-top:0; padding-top:0">
+    <h2>5. Monitoring <em>plan</em></h2>
+    <table>
+      <tr><th style="width:22%">What is monitored</th><th style="width:28%">Method</th><th style="width:13%">Frequency</th><th style="width:15%">Responsible</th><th>How the information is used</th></tr>
+      <tr><td>Source availability and completeness</td><td>Automatic collection of all 23 sources</td><td>Daily</td><td>Automated; author reviews failures</td><td>A moved or broken source is fixed within days</td></tr>
+      <tr><td>Answer quality and safety</td><td>30 question test plus a set of attacks</td><td>Every change</td><td>Automated</td><td>A change that fails cannot be released</td></tr>
+      <tr><td>Full benchmark, both countries</td><td>All benchmark questions</td><td>Weekly</td><td>Automated</td><td>Trends by country and question type</td></tr>
+      <tr><td>Brief reproducibility</td><td>Rebuild each brief from its sources</td><td>Each brief</td><td>Author</td><td>A brief that does not rebuild is not published</td></tr>
+      <tr><td>Trust, usefulness, time saved</td><td>Practitioner review; timed trial</td><td>Each review round</td><td>Author with reviewers</td><td>Findings logged and fixed by severity</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <div class="two">
+      <div>
+        <h2>6. Inclusion: leave no one <em>behind</em></h2>
+        <ul class="rows">
+          <li><span class="num">01</span><span><strong>Gaps are shown, not hidden.</strong> Districts without a classification are listed as unclassified, never treated as safe; markets with thin records are named.</span></li>
+          <li><span class="num">02</span><span><strong>Results broken down.</strong> Figures are reported per district and per market wherever the sources allow, not only as national averages.</span></li>
+          <li><span class="num">03</span><span><strong>Need before exposure.</strong> Briefs lead with the number of people in need, and say separately how many live in affected districts.</span></li>
+          <li><span class="num">04</span><span><strong>Limits stated.</strong> The sources rarely break figures down by sex, age or disability, so Maguta cannot either. This is said, not worked around.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h2>7. Learning and <em>adaptation</em></h2>
+        <ul class="rows">
+          <li><span class="num">01</span><span><strong>Baselines changed the design.</strong> Measuring first showed that checking figures adds safety more than accuracy, so safety became the headline indicator.</span></li>
+          <li><span class="num">02</span><span><strong>A pilot review found 10 issues.</strong> Testing the review protocol before asking practitioners for their time found ten problems. All were fixed and logged.</span></li>
+          <li><span class="num">03</span><span><strong>Monitoring caught a real failure.</strong> From 1 December a provider's public downloads left out its newest records. The nightly check refused them, and the cause was fixed by 4 December without loosening the check.</span></li>
+          <li><span class="num">04</span><span><strong>Shortfalls are reported.</strong> The forecast target is only partly met, and the framework says so.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>8. Evaluation against the OECD DAC <em>criteria</em></h2>
+    <table>
+      <tr><th style="width:15%">Criterion</th><th style="width:38%">Evaluation question</th><th>Evidence</th></tr>
+      <tr><td class="level">Relevance</td><td>Does Maguta meet a real need of food security analysts?</td><td>Practitioner reviews (first round being recruited)</td></tr>
+      <tr><td class="level">Coherence</td><td>Does it build on existing systems rather than duplicate them?</td><td>Uses FEWS NET, IPC, WFP and FAO data as published; no new data collection</td></tr>
+      <tr><td class="level">Effectiveness</td><td>Are outputs and outcomes achieved?</td><td>Section 3: three output targets met or exceeded; outcomes pending review</td></tr>
+      <tr><td class="level">Efficiency</td><td>Are results achieved at reasonable cost?</td><td>Hosting shuts down when idle; automated monitoring replaces manual checks</td></tr>
+      <tr><td class="level">Impact</td><td>Do decisions change?</td><td>Beyond a single tool's reach; reviewers asked whether they would use it</td></tr>
+      <tr><td class="level">Sustainability</td><td>Can it keep running without its author?</td><td>Open source; nightly checks; documented, rebuildable deployment</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>9. Next <em>steps</em></h2>
+    <ul class="rows">
+      <li><span class="num">01</span><span>Measure both outcomes: a review round with at least three food security practitioners, and a timed trial.</span></li>
+      <li><span class="num">02</span><span>Complete the second and third monthly rounds of briefs as new data is released.</span></li>
+      <li><span class="num">03</span><span>Strengthen accountability and learning: a feedback route for users and a regular review of what the findings change.</span></li>
+    </ul>
+    <p class="note" style="margin-top:9px">Prepared by Munyaradzi Zhou, December 2026, applying UNICEF's <em>RBM for Inclusive Social Development</em>. Code, figures and evaluation: <a href="https://github.com/munyaradzi-zhou/maguta">github.com/munyaradzi-zhou/maguta</a>. Live demo: <a href="https://ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io">ca-maguta.happymeadow-9ab0a8a5.eastus2.azurecontainerapps.io</a></p>
+  </section>
+  <div class="foot"><span>Maguta · Results framework · December 2026</span><span>03</span></div>
+</div>
+
+</body>
+</html>
