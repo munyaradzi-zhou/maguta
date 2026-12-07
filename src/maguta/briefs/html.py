@@ -176,6 +176,13 @@ def _row(term: str, value: str) -> str:
     return f'<span class="row"><span class="term">{_e(term)}</span><span>{value}</span></span>'
 
 
+def publisher_label(passage: dict[str, Any]) -> str:
+    """Who wrote a passage: FEWS NET (also when unrecorded, as in older indexes), else the
+    agency, with where Maguta found it ("IFRC, via ReliefWeb")."""
+    publisher = str(passage.get("publisher") or "FEWS NET")
+    return publisher if publisher == "FEWS NET" else f"{publisher}, via ReliefWeb"
+
+
 def lineage(figure: dict[str, Any]) -> str:
     """The lineage card of one figure, as definition rows."""
     rows = []
@@ -183,15 +190,18 @@ def lineage(figure: dict[str, Any]) -> str:
         rows.append(_row("Report", _e(figure.get("report", ""))))
         rows.append(_row("Month", _e(str(figure.get("month", ""))[:7])))
         rows.append(_row("Section", _e(figure.get("section", ""))))
-        rows.append(_row("Source", f'<a href="{_e(figure.get("url", ""))}">FEWS NET</a>'))
+        source = _e(publisher_label(figure))
+        rows.append(_row("Source", f'<a href="{_e(figure.get("url", ""))}">{source}</a>'))
     elif "rule" in figure:
-        rows.append(_row("Value", f"{_e(figure['value'])} {_e(figure['unit'])}"))
+        rows.append(_row("Value", f"{_e(_number(figure['value']))} {_e(figure['unit'])}"))
         rows.append(_row("Rule", _e(figure["rule"])))
         rows.append(
             _row("From", f"{len(figure['derived_from'])} figures, each with its own lineage")
         )
     else:
-        rows.append(_row("Value", f"{_e(figure.get('value'))} {_e(figure.get('unit', ''))}"))
+        rows.append(
+            _row("Value", f"{_e(_number(figure.get('value')))} {_e(figure.get('unit', ''))}")
+        )
         rows.append(_row("What", _e(indicator_label(str(figure.get("indicator", ""))))))
         rows.append(_row("Indicator", f'<span class="chip">{_e(figure.get("indicator"))}</span>'))
         period = f"{figure.get('period_start')} to {figure.get('period_end')}"
@@ -320,7 +330,7 @@ written by a language model.</p>
             if "passage_id" in f:
                 what = f"Report passage, {_e(f.get('section', ''))}"
                 value, when = "quoted", str(f.get("month", ""))[:7]
-                source = letter(f"FEWS NET, {f.get('report', 'report')}")
+                source = letter(f"{publisher_label(f)}, {f.get('report', 'report')}")
             elif "rule" in f:
                 what, value = _e(f["rule"]), f"{_number(f['value'])} {f['unit']}"
                 when, source = "", f"from {len(f['derived_from'])} figures"
