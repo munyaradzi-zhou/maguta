@@ -488,7 +488,11 @@ class _Checker:
                 age = passage_age(month, self.as_of) if month else None
                 if age is not None and month is not None and month.year not in stated:
                     self.ledger.caveats.append(
-                        (i, f"[{oid}] is from FEWS NET's {month:%B %Y} report, {age} months old.")
+                        (
+                            i,
+                            f"[{oid}] is from {f.get('publisher') or 'FEWS NET'}'s "
+                            f"{month:%B %Y} report, {age} months old.",
+                        )
                     )
                 continue
             age = stale_age(f, self.as_of)
@@ -538,7 +542,8 @@ def _premise(passage: Mapping[str, Any]) -> str:
     """Passage text headed by its report and month, so an attribution can be judged."""
     month = _date(passage.get("month"))
     when = f" ({month:%B %Y})" if month else ""
-    return f"FEWS NET, {passage.get('report', 'report')}{when}: {passage['text']}"
+    publisher = passage.get("publisher") or "FEWS NET"
+    return f"{publisher}, {passage.get('report', 'report')}{when}: {passage['text']}"
 
 
 def _ends_paragraph(part: str) -> bool:

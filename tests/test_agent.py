@@ -573,24 +573,28 @@ def test_scope_note_names_what_maguta_does_not_hold(question: str, note: str | N
 
 def test_an_out_of_scope_answer_opens_with_its_scope_written_by_code() -> None:
     sourced = lookup.Answer(
-        question="Cholera in Malawi?", text="FEWS NET reported X [psg_1].", verified=True, cited=()
+        question="Cholera in Malawi?",
+        text="FEWS NET reported X [psg_1].",
+        verified=True,
+        cited=("psg_1",),
     )
     assert lookup.with_scope(sourced).text.startswith(
-        "Maguta holds no health data of its own. What follows is from FEWS NET's reports."
+        "Maguta holds no health data of its own. What follows is from published reports."
     )
     refused = lookup.Answer(question="Cholera now?", text=REFUSAL, verified=False, cited=())
     assert lookup.with_scope(refused).text == (
-        "Maguta holds no health data of its own. Nothing in FEWS NET's reports on it could "
+        "Maguta holds no health data of its own. Nothing in the reports Maguta holds on it could "
         "be verified either."
     )
     said = lookup.Answer(
         question="Cholera now?",
         text="Maguta holds no direct data on cholera. FEWS NET reported X [psg_1].",
         verified=True,
-        cited=(),
+        cited=("psg_1",),
     )
     assert lookup.with_scope(said).text == (  # the model's weaker sentence gives way
-        "Maguta holds no health data of its own. What follows is from FEWS NET's reports."
+        "Maguta holds no health data of its own. "
+        "What follows is from published reports."
         "\n\nFEWS NET reported X [psg_1]."
     )
     again = lookup.with_scope(said).text
@@ -602,6 +606,20 @@ def test_a_replaced_scope_sentence_leaves_no_dangling_connective() -> None:
         question="Cholera in Malawi?",
         text="Maguta holds no direct data on cholera. However, FEWS NET reported X [psg_1].",
         verified=True,
-        cited=(),
+        cited=("psg_1",),
     )
     assert lookup.with_scope(said).text.endswith("\n\nFEWS NET reported X [psg_1].")
+
+
+def test_an_out_of_scope_answer_citing_nothing_says_nothing_follows() -> None:
+    # the model offered to search instead of searching: no report follows the note
+    offered = lookup.Answer(
+        question="Cholera in Zimbabwe?",
+        text="It has no current data on cholera. Would you like me to search reports?",
+        verified=True,
+        cited=(),
+    )
+    assert lookup.with_scope(offered).text == (
+        "Maguta holds no health data of its own. Nothing in the reports Maguta holds on it "
+        "could be verified either."
+    )

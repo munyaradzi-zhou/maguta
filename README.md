@@ -16,11 +16,11 @@ Language models can draft food security analysis in seconds, and they invent num
 ## How it works
 
 - **Numbers come from code.** Every figure is a stored result of a deterministic analysis, with an id that hashes its value, period, place, method and source data. The model reaches figures only through read only tools.
-- **Claims are checked before release.** A claim ledger binds each number to the figure it cites and checks value, unit, period and place; quotations must appear word for word in a cited FEWS NET report. Failing sentences are removed, or the answer is refused.
+- **Claims are checked before release.** A claim ledger binds each number to the figure it cites and checks value, unit, period and place; quotations must appear word for word in a cited report. Failing sentences are removed, or the answer is refused.
 - **Stale or missing data is said, not hidden.** Every figure is dated, old figures carry a caveat, and questions the data cannot answer are declined.
 - **Everything replays.** Figures, answers and briefs carry W3C PROV records; `maguta replay` rebuilds them from fingerprinted copies of the source data.
 
-Data come from 23 public sources: FEWS NET, CHIRPS rainfall, OCHA boundaries and population, WFP, the World Bank and FAOSTAT. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
+Data come from 23 public sources: FEWS NET, CHIRPS rainfall, OCHA boundaries and population, WFP, the World Bank and FAOSTAT. Report text comes from FEWS NET and, through ReliefWeb, from WFP, IFRC, UNICEF, IOM and other agencies. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Results
 

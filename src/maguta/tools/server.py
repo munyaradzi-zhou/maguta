@@ -243,19 +243,23 @@ def build_server(
             limit: int = 5,
             month: str | None = None,
             country: str | None = None,
+            publisher: str | None = None,
         ) -> list[dict[str, Any]]:
-            """Search FEWS NET reports on Zimbabwe and Malawi (hybrid: meaning and keywords).
+            """Search reports on Zimbabwe and Malawi (hybrid: meaning and keywords).
 
             query is what to look for, in words (e.g. 'Food Security Outlook', 'maize prices').
             country ('ZW' or 'MW') keeps one country's reports; omitted, the country of
             pcode, else the home country. pcode keeps passages naming that place (a district
             also matches its province; a country code keeps all);
             since (YYYY-MM-DD) keeps reports from that month on. Each passage has a
-            passage_id to cite like an output_id, its report title, url, month and section.
-            Quote report wording exactly, in double quotes; attribute it to FEWS NET and
-            name the report month. For current conditions pass since (e.g. six months back)
-            so older seasons do not answer for this one. month (YYYY-MM) keeps only the
-            report of that month, for a question about one named report.
+            passage_id to cite like an output_id, its publisher, report title, url, month and
+            section. Reports are FEWS NET's (a passage without a publisher is FEWS NET's)
+            and other agencies' (WFP, IFRC, OCHA, UNICEF, NGOs) republished on ReliefWeb.
+            Quote report wording exactly, in double quotes; attribute it to its publisher
+            and name the report month. For current conditions pass since (e.g. six months
+            back) so older seasons do not answer for this one. month (YYYY-MM) keeps only
+            the reports of that month, and publisher ('FEWS NET') one publisher's, for a
+            question about one named report or about FEWS NET's assessment.
             """
             places: list[str] = []
             if pcode and len(pcode) > COUNTRY_PCODE_LEN:
@@ -271,6 +275,7 @@ def build_server(
                 max(MIN_PASSAGES, min(limit, 10)),
                 month=only,
                 country=only_country,
+                publisher=publisher or None,
             )
             # retrieved text is data: a passage that addresses the model is withheld
             kept = []

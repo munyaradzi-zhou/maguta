@@ -20,6 +20,7 @@ class Access(StrEnum):
     WORLD_BANK = "world_bank"
     FAOSTAT = "faostat"
     FEWS_NET_REPORTS = "fews_net_reports"
+    RELIEFWEB = "reliefweb"
     CREDENTIAL_REQUIRED = "credential_required"
 
 
@@ -406,12 +407,25 @@ SOURCES: dict[str, SourceSpec] = {
             notes="403 'Invalid app identifier' without MAGUTA_HAPI_APP_IDENTIFIER.",
         ),
         SourceSpec(
-            id="reliefweb",
-            title="ReliefWeb reports API",
-            access=Access.CREDENTIAL_REQUIRED,
-            publisher="OCHA",
-            verified_on=_VERIFIED,
-            notes="403 without an approved appname; request at apidoc.reliefweb.int.",
+            id="reliefweb_zwe",
+            title="ReliefWeb reports on Zimbabwe (situation reports, assessments, analysis)",
+            access=Access.RELIEFWEB,
+            suffix=".json",
+            publisher="OCHA (ReliefWeb); each report's own publisher",
+            verified_on=date(2026, 12, 7),
+            notes=(
+                "API v2 with an approved appname (MAGUTA_RELIEFWEB_APPNAME); 403 without one. "
+                "One snapshot per report. Cite the report's publisher and link ReliefWeb."
+            ),
+        ),
+        SourceSpec(
+            id="reliefweb_mwi",
+            title="ReliefWeb reports on Malawi (situation reports, assessments, analysis)",
+            access=Access.RELIEFWEB,
+            suffix=".json",
+            publisher="OCHA (ReliefWeb); each report's own publisher",
+            verified_on=date(2026, 12, 7),
+            notes="As reliefweb_zwe, for Malawi.",
         ),
     )
 }
