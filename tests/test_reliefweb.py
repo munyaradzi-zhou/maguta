@@ -12,6 +12,7 @@ import httpx
 import pandas as pd
 import pytest
 
+from maguta.briefs.html import lineage
 from maguta.core.snapshot import SnapshotStore
 from maguta.country import MALAWI, ZIMBABWE
 from maguta.ingest.reliefweb import (
@@ -187,3 +188,9 @@ def test_the_ledger_judges_a_passage_under_its_own_publisher() -> None:
     passage = {"text": "Cases rose.", "report": "Sitrep 3", "month": "2026-11-01"}
     assert _premise(passage).startswith("FEWS NET, Sitrep 3 (November 2026)")
     assert _premise({**passage, "publisher": "IFRC"}).startswith("IFRC, Sitrep 3")
+
+
+def test_a_passage_lineage_card_names_its_publisher() -> None:
+    passage = {"passage_id": "psg_1", "report": "DREF", "month": "2026-07-01", "url": "u"}
+    assert ">FEWS NET</a>" in lineage(passage)  # unrecorded: an older index, FEWS NET's
+    assert ">IFRC, via ReliefWeb</a>" in lineage({**passage, "publisher": "IFRC"})

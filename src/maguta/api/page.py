@@ -210,9 +210,10 @@ def page(info: dict[str, Any], max_chars: int, has_brief: bool) -> str:
 {logo_svg()}
 <p class="label">Food security intelligence for Zimbabwe and Malawi</p>
 <h1>Ask, and see where <em>every number</em> comes from</h1>
-<p class="lede">Maguta answers from FEWS NET, IPC, WFP prices and CHIRPS rainfall. Each figure
-in an answer opens its lineage: the dataset, period, place, method and provenance bundle.
-Answers that cannot be traced to the data are repaired or refused.</p>
+<p class="lede">Maguta answers from FEWS NET, IPC, WFP prices, CHIRPS rainfall and other
+agencies' reports on ReliefWeb. Each figure in an answer opens its lineage: the dataset,
+period, place, method and provenance bundle. Answers that cannot be traced to the data
+are repaired or refused.</p>
 </header>
 <form id="ask">
 <label class="label" for="question">Your question</label>
