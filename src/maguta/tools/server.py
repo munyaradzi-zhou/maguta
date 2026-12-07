@@ -211,15 +211,25 @@ def build_server(
               (:Run)-[:PRODUCED]->(:Result)-[:DERIVED_FROM]->(:Snapshot {source_id})
             The graph holds two countries, Zimbabwe (ZW) and Malawi (MW). P-codes and
             market fnids start with the country code: filter on it to keep one country.
-            Example, Zimbabwe districts at phase 3+ with rainfall under 75% of average:
+            Example, districts of one province with rainfall under 75% of average (one
+            indicator asked, so one MATCH of a Result):
+              MATCH (r:Result {indicator: 'rainfall.season_to_date_pct_of_average'})
+                -[:ABOUT]->(d:District)-[:PART_OF]->(:Province {name: 'Matabeleland South'})
+              WHERE r.value < 75
+              RETURN d.name, r.value, r.output_id
+            Example, Zimbabwe districts at phase 3+ with rainfall under 75% of average (two
+            indicators asked):
               MATCH (p:Result {indicator: 'fews_net.max_zone_phase.cs'})-[:ABOUT]->(d:District)
               MATCH (r:Result {indicator: 'rainfall.season_to_date_pct_of_average'})-[:ABOUT]->(d)
               WHERE d.pcode STARTS WITH 'ZW' AND p.value >= 3 AND r.value < 75
               RETURN d.name, p.value, p.output_id, r.value, r.output_id
             Periods differ by indicator: a rainfall figure covers the season to date, from
             the country's season start (1 October in Zimbabwe, 1 November in Malawi), so do
-            not filter it by a phase's period. No rows usually means a filter is wrong (a
-            period, a name): check the filters before answering that none exist.
+            not filter it by a phase's period. Match only the indicators the question asks
+            about: each extra MATCH keeps only places holding that figure too, so joining a
+            phase drops the districts FEWS NET leaves unclassified. No rows usually means a
+            filter is wrong (a period, a name): check the filters before answering that none
+            exist.
             Return output_id with every value so the answer can cite it. The reply also
             lists the stored record (period, place, country) of every figure the rows cite.
             Writes and procedure calls are refused; at most 200 rows are returned.
