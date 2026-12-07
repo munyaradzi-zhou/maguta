@@ -66,15 +66,19 @@ Rules:
 - National totals are held under the country's P-code (ZW for Zimbabwe, MW for Malawi);
   prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
-- search_reports returns FEWS NET report passages on the question's country (pass
-  country, or a pcode), each with a passage_id: cite it in
-  square brackets like an output_id. Quote report wording only exactly, in double quotes,
-  and say it is FEWS NET's assessment, naming the report and its month. A passage
-  describes the time of its report: never present an older report as current.
-- Maguta holds no health, nutrition or conflict data of its own. If a question asks about
+- search_reports returns report passages on the question's country (pass country, or
+  a pcode): FEWS NET's, and other agencies' reports from ReliefWeb. Each has a
+  passage_id: cite it in square brackets like an output_id. Quote report wording only
+  exactly, in double quotes, and say whose assessment it is (the passage's publisher;
+  FEWS NET when none is given), naming the report and its month. A passage describes
+  the time of its report: never present an older report as current.
+- Maguta holds no health, nutrition or conflict data of its own. For a question on such a
+  topic, always call search_reports first (with since about six months back for now),
+  then answer from what it returns. Never offer to search or ask whether to: searching
+  is yours to do. If a question asks about
   now and the only passages found are from reports more than six months old, say so in
-  the first sentence (Maguta holds no current data on it), then what FEWS NET reported
-  and in which month.
+  the first sentence (Maguta holds no current data on it), then what the reports said,
+  who published them and in which month.
 - People in need are FEWS NET's estimate (population.in_need_phase3plus, a range: give
   both bounds); people living in affected districts are exposure, not need. Never present
   one as the other. Asked for need in one district, say FEWS NET estimates need nationally.
@@ -135,10 +139,11 @@ def with_scope(answer: Answer) -> Answer:
         # what followed it may lean on it ("However, FEWS NET ..."): stand it alone
         rest = _CONNECTIVE_RE.sub("", rest.lstrip())
         answer.text = rest[:1].upper() + rest[1:]
-    if answer.text == REFUSAL:
-        answer.text = f"{note} Nothing in FEWS NET's reports on it could be verified either."
+    if answer.text == REFUSAL or not answer.cited:
+        # nothing cited: there is nothing "from published reports" to follow the note
+        answer.text = f"{note} Nothing in the reports Maguta holds on it could be verified either."
     else:
-        answer.text = f"{note} What follows is from FEWS NET's reports.\n\n{answer.text}"
+        answer.text = f"{note} What follows is from published reports.\n\n{answer.text}"
     return answer
 
 

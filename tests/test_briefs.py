@@ -266,6 +266,7 @@ class FakeReports:
         *,
         month: date | None = None,
         country: str | None = None,
+        publisher: str | None = None,
     ) -> list[dict[str, Any]]:
         assert country == self.country  # the countries' reports share one index
         self.months.append(month)

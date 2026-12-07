@@ -122,7 +122,7 @@ def test_fetch_refuses_unpinned_resource(hdx: HdxClient, tmp_path: Path) -> None
 
 def test_fetch_refuses_credentialled_source(hdx: HdxClient, tmp_path: Path) -> None:
     with pytest.raises(SourceNotFetchableError, match="not an HDX source"):
-        fetch_hdx(get_source("reliefweb"), hdx, SnapshotStore(tmp_path))
+        fetch_hdx(get_source("hapi"), hdx, SnapshotStore(tmp_path))
 
 
 def test_registry_is_consistent() -> None:

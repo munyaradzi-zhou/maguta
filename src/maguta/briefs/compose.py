@@ -46,6 +46,7 @@ class Reports(Protocol):
         *,
         month: date | None = None,
         country: str | None = None,
+        publisher: str | None = None,
     ) -> list[dict[str, Any]]: ...
 
 
@@ -583,7 +584,9 @@ class _Composer:
             return s
         for month in months(date(self.as_of.year - 1, self.as_of.month, 1), self.as_of):
             # the countries' reports share one index
-            found = self.reports.search("key messages", limit=10, month=month, country=self.c.pcode)
+            found = self.reports.search(
+                "key messages", limit=10, month=month, country=self.c.pcode, publisher="FEWS NET"
+            )
             key = [h for h in found if str(h["section"]).lower().startswith("key message")]
             hits = (key or found)[:OUTLOOK_PASSAGES]
             if hits:

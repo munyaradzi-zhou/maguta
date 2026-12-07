@@ -14,6 +14,7 @@ place filter keeps passages naming that place, or its province when asked for a 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 import zlib
@@ -30,6 +31,7 @@ from qdrant_client import models as qm
 
 from maguta.core.snapshot import SnapshotManifest, SnapshotStore
 from maguta.country import ZIMBABWE, Country
+from maguta.ingest.reliefweb import report_source as reliefweb_source
 from maguta.ingest.reports import MONTHS, months, report_source
 
 PASSAGE_WORDS = 180
@@ -103,6 +105,7 @@ class Report:
     month: date
     snapshot_id: str
     sections: list[Section]
+    publisher: str = "FEWS NET"
 
 
 class _ReportParser(HTMLParser):
@@ -194,10 +197,13 @@ class Passage:
     places: tuple[str, ...]
     snapshot_id: str
     country: str = "ZW"  # the country the report is about (P-code), for filtering
+    publisher: str = "FEWS NET"  # who wrote the report (FEWS NET, or ReliefWeb's source)
 
     def indexed_text(self) -> str:
-        """What both retrievers see: report, month and section, so dates and titles count."""
-        return f"{self.report} ({self.month:%B %Y}). {self.section}. {self.text}"
+        """What both retrievers see: publisher, report, month and section, so dates, titles
+        and who wrote it count."""
+        head = self.report if self.publisher == "FEWS NET" else f"{self.publisher}: {self.report}"
+        return f"{head} ({self.month:%B %Y}). {self.section}. {self.text}"
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -211,6 +217,7 @@ class Passage:
             "places": list(self.places),
             "snapshot_id": self.snapshot_id,
             "country": self.country,
+            "publisher": self.publisher,
         }
 
 
@@ -276,6 +283,7 @@ def _passage(
         places=_places(text, matchers),
         snapshot_id=report.snapshot_id,
         country=country,
+        publisher=report.publisher,
     )
 
 
@@ -332,6 +340,7 @@ class ReportIndex:
             ("places", qm.PayloadSchemaType.KEYWORD),
             ("month", qm.PayloadSchemaType.KEYWORD),
             ("country", qm.PayloadSchemaType.KEYWORD),
+            ("publisher", qm.PayloadSchemaType.KEYWORD),
         ):
             self._client.create_payload_index(self._collection, name, schema)
         if not items:
@@ -362,12 +371,14 @@ class ReportIndex:
         *,
         month: date | None = None,
         country: str | None = None,
+        publisher: str | None = None,
     ) -> list[dict[str, Any]]:
         """Passages by reciprocal rank fusion of dense and BM25 retrieval.
 
         ``since`` keeps reports from that month on; ``month`` keeps one month's reports;
-        ``country`` (a P-code, ZW or MW) keeps one country's. Passages indexed before
-        reports carried a country are Zimbabwe's.
+        ``country`` (a P-code, ZW or MW) keeps one country's; ``publisher`` keeps one
+        publisher's ("FEWS NET"). Passages indexed before reports carried a country are
+        Zimbabwe's, and before they carried a publisher, FEWS NET's.
         """
         must: list[qm.Condition] = []
         wanted = list(places)
@@ -386,6 +397,13 @@ class ReportIndex:
             if country == ZIMBABWE.pcode:  # indexed before the field existed
                 same.append(qm.IsEmptyCondition(is_empty=qm.PayloadField(key="country")))
             must.append(qm.Filter(should=same))
+        if publisher is not None:
+            mine: list[qm.Condition] = [
+                qm.FieldCondition(key="publisher", match=qm.MatchValue(value=publisher))
+            ]
+            if publisher == "FEWS NET":  # indexed before the field existed
+                mine.append(qm.IsEmptyCondition(is_empty=qm.PayloadField(key="publisher")))
+            must.append(qm.Filter(should=mine))
         flt = qm.Filter(must=must) if must else None
         dense = self._embedder.embed([query])[0]
         result = self._client.query_points(
@@ -427,3 +445,86 @@ def build_passages(
             continue
         items += passages(report, matchers, country.pcode)
     return items, skipped
+
+
+# ---------- ReliefWeb ----------
+_HEADING_RE = re.compile(r"^\s*(?:#{1,6}\s+(.+?)\s*#*|\*\*([^*]{3,120})\*\*)\s*$")
+_MARKDOWN_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)|[*_`>#]+")
+MIN_REPORT_WORDS = 60  # a page holding only a PDF's summary line is not indexed
+
+
+def _plain(text: str) -> str:
+    """Markdown link text kept, markup dropped, whitespace tidied."""
+    return _clean(_MARKDOWN_RE.sub(lambda m: m.group(1) or " ", text))
+
+
+def parse_reliefweb(raw: bytes, snapshot_id: str) -> Report | None:
+    """A stored ReliefWeb report as sections of paragraphs; None when it is too short.
+
+    The body is Markdown: headings (``#`` lines, or a line that is all bold) start
+    sections, blank lines end paragraphs, and list items stand alone.
+    """
+    rec = json.loads(raw)
+    body = str(rec.get("body") or "")
+    if len(body.split()) < MIN_REPORT_WORDS:
+        return None
+    sections = [Section("Summary")]
+    para: list[str] = []
+
+    def flush() -> None:
+        text = _plain(" ".join(para))
+        if text:
+            sections[-1].blocks.append(text)
+        para.clear()
+
+    for line in body.splitlines():
+        heading = _HEADING_RE.match(line)
+        if heading:
+            flush()
+            sections.append(Section(_plain(heading.group(1) or heading.group(2))))
+        elif not line.strip():
+            flush()
+        elif re.match(r"^\s*(?:[-*+]|\d+[.)])\s+", line):
+            flush()
+            para.append(re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", line))
+            flush()
+        else:
+            para.append(line)
+    flush()
+    created = date.fromisoformat(str(rec["date"])[:10])
+    return Report(
+        url=str(rec["url"]),
+        title=_clean(str(rec.get("title", ""))),
+        kind=str(rec.get("format") or "report").lower().replace(" ", "-"),
+        month=created.replace(day=1),
+        snapshot_id=snapshot_id,
+        sections=[s for s in sections if s.blocks],
+        publisher=str(rec.get("publisher") or "ReliefWeb"),
+    )
+
+
+def build_reliefweb_passages(
+    store: SnapshotStore,
+    admin1: pd.DataFrame,
+    admin2: pd.DataFrame,
+    country: Country = ZIMBABWE,
+) -> tuple[list[Passage], int]:
+    """Passages of every stored ReliefWeb report of ``country``, and how many reports were
+    left out: too short to index (a PDF's summary line), or FEWS NET's own, which Maguta
+    holds from fews.net already."""
+    names = {str(r["name"]): str(r["pcode"]) for r in admin1.to_dict("records")}
+    names |= {str(r["name"]): str(r["pcode"]) for r in admin2.to_dict("records")}
+    matchers = place_matcher(names)
+    latest: dict[str, SnapshotManifest] = {}
+    for m in store.list_manifests(reliefweb_source(country)):
+        if m.url not in latest or m.retrieved_at > latest[m.url].retrieved_at:
+            latest[m.url] = m
+    items: list[Passage] = []
+    short = 0
+    for _, manifest in sorted(latest.items()):
+        report = parse_reliefweb(store.read_bytes(manifest.snapshot_id), manifest.snapshot_id)
+        if report is None or not report.sections or "FEWS NET" in report.publisher.split(", "):
+            short += 1
+            continue
+        items += passages(report, matchers, country.pcode)
+    return items, short

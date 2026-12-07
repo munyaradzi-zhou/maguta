@@ -92,6 +92,7 @@ class _Index(ReportIndex):
         *,
         month: date | None = None,
         country: str | None = None,
+        publisher: str | None = None,
     ) -> list[dict[str, Any]]:
         self.calls.append((query, tuple(places), since, limit, month))
         self.country = country

@@ -65,11 +65,17 @@ from maguta.ingest.fetch import (
 from maguta.ingest.fewsnet import FewsNetClient, IncompleteExportError
 from maguta.ingest.hdx import HdxClient
 from maguta.ingest.http import build_client
+from maguta.ingest.reliefweb import ReliefWebError, ReliefWebReports
 from maguta.ingest.reports import FewsNetReports
 from maguta.ingest.sources import SOURCES, Access, SourceSpec, get_source
 from maguta.ingest.worldbank import WorldBankClient, WorldBankError
 from maguta.knowledge.graph import build_payload, load_graph, merge
-from maguta.knowledge.reports import Passage, ReportIndex, build_passages
+from maguta.knowledge.reports import (
+    Passage,
+    ReportIndex,
+    build_passages,
+    build_reliefweb_passages,
+)
 from maguta.provenance.answer import write_answer_bundle
 from maguta.provenance.brief import BRIEF_FORMAT, replay_brief, write_brief_bundle
 from maguta.provenance.bundle import BundleError, capture, replay, write_bundle
@@ -87,9 +93,18 @@ from maguta.warehouse import (
 STALE_AFTER_MONTHS = 3
 
 _PUBLIC = frozenset(
-    {Access.HDX, Access.FEWS_NET, Access.WORLD_BANK, Access.FAOSTAT, Access.FEWS_NET_REPORTS}
+    {
+        Access.HDX,
+        Access.FEWS_NET,
+        Access.WORLD_BANK,
+        Access.FAOSTAT,
+        Access.FEWS_NET_REPORTS,
+        Access.RELIEFWEB,
+    }
 )
 REPORTS_FROM = date(2019, 1, 1)  # same start as the FEWS NET classification series
+# ReliefWeb: two years of other agencies' reports, enough for "now" questions and a season
+RELIEFWEB_FROM = date(2025, 1, 1)
 
 
 def _fewsnet_auth() -> httpx.BasicAuth | None:
@@ -141,6 +156,25 @@ def fetch(
 
         for source_id in ids:
             spec = get_source(source_id)
+            if spec.access is Access.RELIEFWEB:
+                if not settings.reliefweb_appname:
+                    typer.secho(
+                        f"skip  {source_id}: set MAGUTA_RELIEFWEB_APPNAME (an approved appname)",
+                        fg=typer.colors.YELLOW,
+                        err=True,
+                    )
+                    continue
+                rw = ReliefWebReports(
+                    client, settings.reliefweb_appname, country(source_id.rsplit("_", 1)[1])
+                )
+                try:
+                    added, listed = rw.fetch(store, RELIEFWEB_FROM)
+                except (ReliefWebError, httpx.HTTPError) as exc:
+                    failures += 1
+                    typer.secho(f"skip  {source_id}: {exc}", fg=typer.colors.YELLOW, err=True)
+                    continue
+                typer.echo(f"ok    {source_id:<18} {len(added)} new reports ({listed} listed)")
+                continue
             if spec.access is Access.FEWS_NET_REPORTS:
                 today = date.today()
                 # fewsnet_reports_<iso3>: the suffix names the country
@@ -454,9 +488,15 @@ def index() -> None:
         frames, _ = _tables("admin1", "admin2", c=c)
         found, failed = build_passages(store, frames["admin1"], frames["admin2"], c)
         typer.echo(
-            f"{c.name:<9} {len(found):>5} passages from {len({p.url for p in found})} reports"
+            f"{c.name:<9} {len(found):>5} passages from {len({p.url for p in found})} "
+            "FEWS NET reports"
         )
-        items += found
+        others, short = build_reliefweb_passages(store, frames["admin1"], frames["admin2"], c)
+        typer.echo(
+            f"{c.name:<9} {len(others):>5} passages from {len({p.url for p in others})} "
+            f"ReliefWeb reports ({short} left out: too short, or FEWS NET's own)"
+        )
+        items += found + others
         skipped += failed
     if not items:
         typer.secho(
