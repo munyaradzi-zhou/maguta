@@ -35,7 +35,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Protocol
 
 from maguta.country import COUNTRIES
@@ -46,6 +46,26 @@ OUTPUT_ID_RE = re.compile(r"\b(?:res|psg)_[0-9a-f]{16}\b")
 MIN_QUOTE_WORDS = 3
 MIN_PARAPHRASE_WORDS = 5
 _QUOTE_RE = re.compile(r"[\"“]([^\"“”]+)[\"”]")
+_MONTH_NAMES = (
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+)
+# "20 November 2026", "1 October": a day of a month, the year optional
+_DAY_MONTH_RE = re.compile(
+    r"\b(\d{1,2}) (" + "|".join(_MONTH_NAMES) + r")(?: (\d{4}))?\b", re.IGNORECASE
+)
+# "last month", "this month": a calendar month relative to the answer's date
+_RELATIVE_MONTH_RE = re.compile(r"\b(last|this|past|previous) month\b", re.IGNORECASE)
 # Tokens holding digits that are identifiers, not figures.
 _IDENTIFIERS_RE = re.compile(
     r"https?://\S+|\b(?:res|psg|run|snp|ans)_[0-9a-f]+\b|\b[A-Z]{2}\d{2,}[A-Z]?\d*\b"
@@ -83,7 +103,7 @@ class Entailer(Protocol):
 @dataclass(frozen=True)
 class Claim:
     sentence: int
-    kind: str  # citation, value, year, place, unit, quote, entailment
+    kind: str  # citation, value, year, place, period, unit, quote, entailment
     stated: str
     ids: tuple[str, ...] = ()
     problem: str | None = None
@@ -346,7 +366,7 @@ class _Checker:
             self.add(Claim(i, "citation", foreign, (foreign,), problem))
         known = [c for c in cited or inherited if c in self.seen]
         years: set[int] = set().union(*(_period_years(self.seen[c]) for c in known))
-        body = self.check_quotes(i, sentence, known)
+        body = self.blank_period_dates(self.check_quotes(i, sentence, known))
         for clause, ids in clauses(body):
             ids = ids or tuple(known)  # noqa: PLW2901 - an uncited sentence takes the inherited ids
             bound = [self.seen[c] for c in ids if c in self.seen]
@@ -357,7 +377,57 @@ class _Checker:
                 self.paraphrases.append((i, clause, ids))
             elif not ids and words >= MIN_PARAPHRASE_WORDS and self.seen:
                 self.add(Claim(i, "uncited", clause.strip(), checked=False))
+        self.check_relative_month(i, sentence, known)
         self.freshness(i, paragraph, [c for c in cited if c in self.seen])
+
+    def blank_period_dates(self, text: str) -> str:
+        """Blank dates that bound a returned figure's period ("from 1 October to 20 November
+        2026"): they are traceable to a tool result, so their digits are not unsupported
+        numbers. Any other date, and every other number, is still checked."""
+        bounds = {
+            d
+            for f in self.seen.values()
+            if not _is_passage(f)
+            for d in (_date(f.get("period_start")), _date(f.get("period_end")))
+            if d is not None
+        }
+        days = {(d.day, d.month) for d in bounds}
+
+        def blank(m: re.Match[str]) -> str:
+            day, month = int(m.group(1)), _MONTH_NAMES.index(m.group(2).lower()) + 1
+            if m.group(3):
+                try:
+                    ok = date(int(m.group(3)), month, day) in bounds
+                except ValueError:
+                    ok = False
+            else:
+                ok = (day, month) in days
+            return " " * len(m.group(0)) if ok else m.group(0)
+
+        return _DAY_MONTH_RE.sub(blank, text)
+
+    def check_relative_month(self, i: int, sentence: str, known: Sequence[str]) -> None:
+        """'Last month' or 'this month' names one calendar month before or at the answer's
+        date; every figure the sentence cites must lie within it. Season to date rainfall
+        (1 October to 20 November) is not 'last month', though every number is right."""
+        m = _RELATIVE_MONTH_RE.search(OUTPUT_ID_RE.sub(" ", sentence))
+        if m is None:
+            return
+        first = self.as_of.replace(day=1)
+        if m.group(1).lower() != "this":
+            first = (first - timedelta(days=1)).replace(day=1)
+        last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        for c in known:
+            f = self.seen[c]
+            start, end = _date(f.get("period_start")), _date(f.get("period_end"))
+            if _is_passage(f) or start is None or end is None:
+                continue
+            if not (first <= start and end <= last):
+                problem = (
+                    f"says {m.group(0)} ({first:%B %Y}) but {c} covers "
+                    f"{start:%d %B %Y} to {end:%d %B %Y}"
+                )
+                self.add(Claim(i, "period", m.group(0), (c,), problem))
 
     def check_quotes(self, i: int, sentence: str, known: Sequence[str]) -> str:
         """Record quote claims; return the sentence with verified quotes blanked out."""

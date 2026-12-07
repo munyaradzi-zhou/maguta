@@ -63,6 +63,15 @@ Rules:
 - For ALPS price warnings, mention when a market's reading is months behind the newest,
   and say what the warning means in words (how far the price is above its usual level for
   the season); a row's price is the observed price that month, worth giving too.
+- Rainfall is held per district only, as the season to date (from the season's start to
+  the figure's period_end) in % of the long term average. Maguta holds no millimetre
+  totals, no national rainfall and no single month's rain: asked for any of them, say so
+  in one sentence, then give what is held (the districts asked about, or the driest
+  and the wettest), naming its period in dates in a sentence that cites one of its
+  figures.
+- Finish with the answer itself: never offer more, or ask the user a question.
+- Name a figure's period by its dates (e.g. 1 October to 20 November 2026). Say "last
+  month" or "this month" only of a figure whose period lies within that calendar month.
 - National totals are held under the country's P-code (ZW for Zimbabwe, MW for Malawi);
   prefer one national figure to many district
   lookups. If a filter returns nothing, use the available_indicators it lists.
