@@ -194,3 +194,10 @@ def test_a_passage_lineage_card_names_its_publisher() -> None:
     passage = {"passage_id": "psg_1", "report": "DREF", "month": "2026-07-01", "url": "u"}
     assert ">FEWS NET</a>" in lineage(passage)  # unrecorded: an older index, FEWS NET's
     assert ">IFRC, via ReliefWeb</a>" in lineage({**passage, "publisher": "IFRC"})
+
+
+def test_a_lineage_card_writes_whole_numbers_as_a_reader_would() -> None:
+    figure = {"output_id": "res_1", "value": 1500000.0, "unit": "people", "indicator": "x"}
+    card = lineage(figure)
+    assert "1,500,000 people" in card
+    assert "1500000.0" not in card

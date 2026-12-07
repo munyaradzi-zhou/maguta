@@ -193,13 +193,15 @@ def lineage(figure: dict[str, Any]) -> str:
         source = _e(publisher_label(figure))
         rows.append(_row("Source", f'<a href="{_e(figure.get("url", ""))}">{source}</a>'))
     elif "rule" in figure:
-        rows.append(_row("Value", f"{_e(figure['value'])} {_e(figure['unit'])}"))
+        rows.append(_row("Value", f"{_e(_number(figure['value']))} {_e(figure['unit'])}"))
         rows.append(_row("Rule", _e(figure["rule"])))
         rows.append(
             _row("From", f"{len(figure['derived_from'])} figures, each with its own lineage")
         )
     else:
-        rows.append(_row("Value", f"{_e(figure.get('value'))} {_e(figure.get('unit', ''))}"))
+        rows.append(
+            _row("Value", f"{_e(_number(figure.get('value')))} {_e(figure.get('unit', ''))}")
+        )
         rows.append(_row("What", _e(indicator_label(str(figure.get("indicator", ""))))))
         rows.append(_row("Indicator", f'<span class="chip">{_e(figure.get("indicator"))}</span>'))
         period = f"{figure.get('period_start')} to {figure.get('period_end')}"
