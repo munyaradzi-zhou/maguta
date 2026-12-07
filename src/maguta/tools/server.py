@@ -97,7 +97,9 @@ def build_server(
         """All figures about one place, by OCHA P-code (e.g. ZW1601; ZW, MW national), with sources.
 
         indicator filters by key prefix. Keys held: 'alps.<product>' (price warning, PEW),
-        'rainfall.season_to_date_pct_of_average', 'fews_net.max_zone_phase.cs|ml1|ml2'
+        'rainfall.season_to_date_pct_of_average' (per district only: rain from the season's
+        start to period_end as % of the long term average; Maguta holds no millimetre totals
+        and no single month's rain), 'fews_net.max_zone_phase.cs|ml1|ml2'
         (highest zone phase in a district) and, for a country (ZW, MW) only,
         'population.in_districts_with_phase3plus_zone.cs|ml1|ml2' (exposure: everyone in a
         district with a Phase 3 zone) and 'population.in_need_phase3plus.cs|ml|pn.low|high'
@@ -111,6 +113,18 @@ def build_server(
         figures = lookups.figures(pcode, indicator)
         if figures:
             return {"figures": figures}
+        if indicator and len(pcode) == COUNTRY_PCODE_LEN:
+            districts = lookups.in_districts(pcode, indicator)
+            if districts:
+                return {
+                    "figures": [],
+                    "note": (
+                        f"{indicator} is held per district, not for the country: "
+                        f"{len(districts)} districts below. Give the ones the question asks "
+                        "for, each cited, with their period; never add or average them."
+                    ),
+                    "district_figures": districts,
+                }
         return {"figures": [], "available_indicators": lookups.indicators(pcode)}
 
     @server.tool(annotations=_READ_ONLY)

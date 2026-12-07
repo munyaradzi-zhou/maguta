@@ -96,6 +96,18 @@ class Lookups:
             indicator=indicator,
         )
 
+    def in_districts(self, country: str, indicator: str) -> list[dict[str, Any]]:
+        """Every district figure of one indicator family in a country: what a national
+        question gets when the figure is held only per district (rainfall)."""
+        return self._read(
+            "MATCH (r:Result)-[:ABOUT]->(at:District)"
+            " WHERE at.pcode STARTS WITH $country AND r.indicator STARTS WITH $indicator"
+            + _FIGURE
+            + " ORDER BY value, place",
+            country=country,
+            indicator=indicator,
+        )
+
     def parents(self, pcode: str) -> list[str]:
         """P-codes of the places containing ``pcode`` (its province, then the country)."""
         rows = self._read(

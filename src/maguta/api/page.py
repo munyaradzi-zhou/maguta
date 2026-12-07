@@ -17,7 +17,7 @@ EXAMPLES = (
     "Which markets have a maize grain price alert, and at what level?",
     "Which districts are in IPC Phase 3 or worse in the current situation?",
     "What is the national maize grain price forecast for the next three months?",
-    "Which districts had less than 75% of normal rainfall last month?",
+    "Which districts have had less than 75% of normal rainfall so far this season?",
     "Which districts in Malawi are in IPC Phase 3 or worse in the current situation?",
 )
 

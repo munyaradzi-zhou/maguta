@@ -7,6 +7,7 @@ test runs one question against the configured Azure OpenAI deployment.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -15,6 +16,7 @@ from typing import Any
 
 import httpx2
 import pytest
+from mcp.types import CallToolResult
 from prov.model import ProvDocument
 from typer.testing import CliRunner
 
@@ -623,3 +625,20 @@ def test_an_out_of_scope_answer_citing_nothing_says_nothing_follows() -> None:
         "Maguta holds no health data of its own. Nothing in the reports Maguta holds on it "
         "could be verified either."
     )
+
+
+def test_a_national_question_on_a_district_indicator_gets_the_districts() -> None:
+    class Rainfall(StubLookups):
+        def in_districts(self, country: str, indicator: str) -> list[dict[str, Any]]:
+            self.calls.append(("in_districts", (country, indicator)))
+            return [PHASE]
+
+    result = asyncio.run(
+        build_server(Rainfall()).call_tool(
+            "get_figures", {"pcode": "ZW", "indicator": "fews_net.max_zone_phase.cs"}
+        )
+    )
+    assert isinstance(result, CallToolResult)
+    reply = json.dumps(result.structured_content)
+    assert "held per district" in reply
+    assert PHASE["output_id"] in reply

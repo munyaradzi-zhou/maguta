@@ -493,3 +493,21 @@ def test_numbers_in_a_figures_indicator_may_be_stated() -> None:
     assert not build_ledger(
         f"The 90% interval starts at 0.2956 USD/kg [{A}].", {A: bound}, as_of=AS_OF
     ).ok
+
+
+def test_last_month_must_be_the_figures_calendar_month() -> None:
+    # as of 29 November, "last month" is October: a season to date figure is not
+    assert problems(f"Last month Beitbridge received 42.56% of average [{A}].") == [
+        f"says Last month (October 2026) but {A} covers 01 October 2026 to 20 November 2026"
+    ]
+    assert problems(f"Maize cost 0.45 USD/kg in Mbare last month [{P}].") == []
+    assert problems(f"This month Beitbridge received 42.56% of average [{A}].")
+    # dates named instead: nothing to object to
+    assert problems(f"From 1 October to 20 November 2026 Beitbridge received 42.56% [{A}].") == []
+
+
+def test_dates_bounding_a_returned_figures_period_are_traceable() -> None:
+    holds = "It holds rainfall per district from 1 October to 20 November 2026."
+    assert problems(f"{holds} Beitbridge received 42.56% [{A}].") == []
+    other = "It holds rainfall per district from 3 October to 20 November 2026."
+    assert any("3" in p for p in problems(f"{other} Beitbridge received 42.56% [{A}]."))
